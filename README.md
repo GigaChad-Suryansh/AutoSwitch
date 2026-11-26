@@ -1,36 +1,55 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# autoswitch
 
-## Getting Started
+Pass one project between Claude, ChatGPT, Gemini and other AIs without losing your place.
 
-First, run the development server:
+When your free plan's limit runs out mid-project, autoswitch gets a handoff from the current AI, keeps the roadmap and history, and opens the next AI with a prompt that picks up exactly where the last one stopped.
+
+## How it works
+
+1. **New project**: name it, describe the goal, pick the first AI.
+2. autoswitch opens that AI's **official website** in a new tab with a kickoff prompt copied. The prompt tells the AI to keep `HANDOFF.md` and `ROADMAP.md` up to date in your repo.
+3. **Limit reached?** Click *Switch AI*:
+   - copy the handoff request into the current AI
+   - paste the handoff it writes
+   - pick the next AI. It opens with the resume prompt copied.
+4. The project page shows the **relay track** (every AI that has worked on it), where things stand, the roadmap, and a log of what happened.
+
+autoswitch never logs in to or types into the AI websites for you. You paste the prompts yourself, so it works with free plans and stays within each site's terms.
+
+## Run it
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Tech
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Next.js 15 (App Router), TypeScript, Tailwind CSS v4. Phase 1 stores projects in the browser (`localStorage`); use *Download backup* on the home page to keep a copy.
 
-## Learn More
+## Project structure
 
-To learn more about Next.js, take a look at the following resources:
+```
+src/
+  app/
+    page.tsx          Projects list / welcome
+    new/page.tsx      New project + first AI
+    p/[id]/page.tsx   Project page: relay, handoff, roadmap, log
+  components/
+    SwitchDialog.tsx  The 3-step "switch AI" flow
+    RelayTrack.tsx    Which AIs have held the project
+    AgentPicker.tsx   AI chooser
+  lib/
+    agents.ts         AI list and their website URLs
+    prompts.ts        Kickoff, handoff-request and resume prompts
+    handoff.ts        Reads HANDOFF.md sections, updates the roadmap
+    store.ts          localStorage store
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Roadmap
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- [x] Phase 1: projects, AI picker, prompts, switch flow, roadmap, log, backup
+- [ ] Phase 2: sign in with GitHub; read and write `HANDOFF.md` / `ROADMAP.md` in the repo automatically
+- [ ] Phase 3: optional API mode (Gemini, Groq, OpenRouter free tiers) for automatic switching on rate limits

@@ -1,103 +1,133 @@
-import Image from "next/image";
+"use client";
+
+import Link from "next/link";
+import { useRef } from "react";
+import { getAgent } from "@/lib/agents";
+import { importProjects, useHydrated, useProjects } from "@/lib/store";
+import { download } from "@/lib/handoff";
+import type { Project } from "@/lib/types";
+import { toast } from "@/components/Toaster";
+
+function ago(t: number) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} h ago`;
+  return `${Math.round(h / 24)} d ago`;
+}
 
 export default function Home() {
-  return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+  const projects = useProjects();
+  const hydrated = useHydrated();
+  const fileRef = useRef<HTMLInputElement>(null);
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+  async function onImport(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try {
+      const list = JSON.parse(await f.text()) as Project[];
+      if (!Array.isArray(list)) throw new Error();
+      importProjects(list);
+      toast(`Imported ${list.length} project${list.length === 1 ? "" : "s"}`);
+    } catch {
+      toast("That file isn't an autoswitch backup");
+    }
+    e.target.value = "";
+  }
+
+  if (!hydrated) return null;
+
+  if (!projects.length) {
+    return (
+      <section className="mx-auto max-w-2xl py-10">
+        <h1 className="font-display text-5xl font-extrabold sm:text-6xl">
+          Your AI hit its limit. Your project doesn&apos;t have to stop.
+        </h1>
+        <p className="mt-6 max-w-xl text-lg text-muted">
+          Start a project with any AI. When its free limit runs out, autoswitch writes the handoff and opens the next
+          AI with a prompt that picks up exactly where the last one stopped.
+        </p>
+        <ol className="mt-10 space-y-4">
+          {[
+            ["Start a project", "Name it, set the goal, and pick the first AI."],
+            ["Build on its own website", "autoswitch opens it in a new tab with a kickoff prompt copied."],
+            ["Switch when the limit hits", "Save the handoff, pick the next AI, paste, and keep going."],
+          ].map(([t, d], i) => (
+            <li key={t} className="flex gap-4">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-surface font-display font-bold">
+                {i + 1}
+              </span>
+              <span>
+                <span className="block font-semibold">{t}</span>
+                <span className="text-muted">{d}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+        <div className="mt-10 flex flex-wrap items-center gap-4">
+          <Link href="/new" className="rounded-full bg-baton px-6 py-3 font-semibold text-baton-ink hover:opacity-90">
+            Start your first project
+          </Link>
+          <button type="button" onClick={() => fileRef.current?.click()} className="text-sm font-semibold text-muted hover:text-ink">
+            Import a backup
+          </button>
+          <input ref={fileRef} type="file" accept="application/json" hidden onChange={onImport} />
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
+      </section>
+    );
+  }
+
+  return (
+    <section>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <h1 className="font-display text-4xl font-extrabold">Projects</h1>
+        <div className="flex gap-4 text-sm font-semibold text-muted">
+          <button type="button" onClick={() => fileRef.current?.click()} className="hover:text-ink">
+            Import backup
+          </button>
+          <button
+            type="button"
+            onClick={() => download("autoswitch-backup.json", JSON.stringify(projects, null, 2), "application/json")}
+            className="hover:text-ink"
+          >
+            Download backup
+          </button>
+          <input ref={fileRef} type="file" accept="application/json" hidden onChange={onImport} />
+        </div>
+      </div>
+
+      <ul className="mt-8 divide-y divide-line border-y border-line">
+        {projects.map((p) => {
+          const live = p.sessions.find((s) => !s.endedAt);
+          const agent = live ? getAgent(live.agentId) : null;
+          const done = p.roadmap.filter((r) => r.done).length;
+          return (
+            <li key={p.id}>
+              <Link href={`/p/${p.id}`} className="group flex flex-wrap items-center gap-x-6 gap-y-2 py-5">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-display text-2xl font-bold group-hover:text-baton">{p.name}</span>
+                  {p.goal && <span className="mt-0.5 line-clamp-1 block text-muted">{p.goal}</span>}
+                </span>
+                <span className="flex items-center gap-2 text-sm">
+                  {agent ? (
+                    <>
+                      <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: agent.color }} />
+                      {agent.name}
+                    </>
+                  ) : (
+                    <span className="text-muted">Paused</span>
+                  )}
+                </span>
+                <span className="w-28 text-sm text-muted">
+                  {p.roadmap.length ? `${done} of ${p.roadmap.length} steps` : "No roadmap yet"}
+                </span>
+                <span className="w-24 text-right text-sm text-muted">{ago(p.updatedAt)}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

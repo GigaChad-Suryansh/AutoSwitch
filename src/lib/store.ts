@@ -1,0 +1,90 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import type { LogEntry, Project } from "./types";
+
+// Phase 1 keeps everything in the browser (localStorage).
+// Phase 2 will sync HANDOFF.md / ROADMAP.md with the GitHub repo instead.
+
+const KEY = "autoswitch.projects.v1";
+const listeners = new Set<() => void>();
+let cache: Project[] | null = null;
+const EMPTY: Project[] = [];
+
+function read(): Project[] {
+  if (cache) return cache;
+  try {
+    const raw = localStorage.getItem(KEY);
+    cache = raw ? (JSON.parse(raw) as Project[]) : [];
+  } catch {
+    cache = [];
+  }
+  return cache;
+}
+
+function write(next: Project[]) {
+  cache = next;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next));
+  } catch {
+    // Storage full or blocked — data stays in memory for this tab.
+  }
+  listeners.forEach((l) => l());
+}
+
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === KEY) {
+      cache = null;
+      cb();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(cb);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+export function useProjects(): Project[] {
+  return useSyncExternalStore(subscribe, read, () => EMPTY);
+}
+
+export function useProject(id: string): Project | undefined {
+  return useProjects().find((p) => p.id === id);
+}
+
+/** True after hydration, so pages can tell "loading" from "not found". */
+export function useHydrated(): boolean {
+  return useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+}
+
+export const uid = () =>
+  Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+export function logEntry(text: string, kind: LogEntry["kind"]): LogEntry {
+  return { id: uid(), at: Date.now(), text, kind };
+}
+
+export function addProject(p: Project) {
+  write([p, ...read()]);
+}
+
+export function updateProject(id: string, fn: (p: Project) => Project) {
+  write(read().map((p) => (p.id === id ? { ...fn(p), updatedAt: Date.now() } : p)));
+}
+
+export function deleteProject(id: string) {
+  write(read().filter((p) => p.id !== id));
+}
+
+export function importProjects(list: Project[]) {
+  const existing = new Map(read().map((p) => [p.id, p]));
+  list.forEach((p) => existing.set(p.id, p));
+  write([...existing.values()].sort((a, b) => b.updatedAt - a.updatedAt));
+}
