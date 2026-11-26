@@ -1,0 +1,110 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+
+// Browser-side GitHub access. Talks only to our own /api routes;
+// the token itself stays in an httpOnly cookie on the server.
+
+export type GitHubUser = { login: string; avatarUrl: string; name: string | null };
+export type RepoSummary = { fullName: string; url: string; private: boolean; description?: string | null };
+export type CommitSummary = { sha: string; url: string; message: string; author: string; date: string };
+export type RepoFile = { content: string; sha: string } | null;
+
+type Status = { loaded: boolean; user: GitHubUser | null; oauthEnabled: boolean };
+
+let status: Status = { loaded: false, user: null, oauthEnabled: false };
+const SERVER: Status = status;
+const listeners = new Set<() => void>();
+let started = false;
+
+function set(next: Partial<Status>) {
+  status = { ...status, ...next };
+  listeners.forEach((l) => l());
+}
+
+export async function refreshGitHub() {
+  try {
+    const r = await fetch("/api/auth/status", { cache: "no-store" });
+    const d = await r.json();
+    set({ loaded: true, user: d.user, oauthEnabled: d.oauthEnabled });
+  } catch {
+    set({ loaded: true, user: null });
+  }
+}
+
+export function useGitHub(): Status {
+  return useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      if (!started) {
+        started = true;
+        refreshGitHub();
+      }
+      return () => listeners.delete(cb);
+    },
+    () => status,
+    () => SERVER,
+  );
+}
+
+async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, {
+    ...init,
+    headers: init?.body ? { "Content-Type": "application/json" } : undefined,
+    cache: "no-store",
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (r.status === 401) set({ user: null });
+    throw new Error(d.error ?? `GitHub request failed (${r.status})`);
+  }
+  return d as T;
+}
+
+export const signInUrl = (back: string) => `/api/auth/github/login?back=${encodeURIComponent(back)}`;
+
+export async function connectWithToken(token: string) {
+  const user = await api<GitHubUser>("/api/auth/token", { method: "POST", body: JSON.stringify({ token }) });
+  set({ user });
+  return user;
+}
+
+export async function disconnectGitHub() {
+  await fetch("/api/auth/logout", { method: "POST" });
+  set({ user: null });
+}
+
+export const listRepos = () => api<RepoSummary[]>("/api/github/repos");
+
+export const createRepo = (body: { name: string; description?: string; private: boolean; files: { path: string; content: string }[] }) =>
+  api<RepoSummary & { shas: Record<string, string> }>("/api/github/repos", { method: "POST", body: JSON.stringify(body) });
+
+export const readFiles = (repo: string, paths: string[]) =>
+  api<{ files: Record<string, RepoFile> }>(`/api/github/files?repo=${encodeURIComponent(repo)}&paths=${paths.map(encodeURIComponent).join(",")}`);
+
+export const commitFiles = (repo: string, files: { path: string; content: string }[], message: string) =>
+  api<{ shas: Record<string, string>; commitUrl?: string }>("/api/github/files", {
+    method: "PUT",
+    body: JSON.stringify({ repo, files, message }),
+  });
+
+export const repoTree = (repo: string) => api<{ paths: string[]; truncated: boolean }>(`/api/github/tree?repo=${encodeURIComponent(repo)}`);
+
+export const recentCommits = (repo: string) => api<CommitSummary[]>(`/api/github/commits?repo=${encodeURIComponent(repo)}`);
+
+/** "https://github.com/a/b(.git)", "github.com/a/b" or "a/b" → "a/b" */
+export function parseRepo(input: string): string | null {
+  const s = input.trim().replace(/\.git$/, "").replace(/\/+$/, "");
+  const m = s.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)/) ?? s.match(/^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/);
+  return m ? `${m[1]}/${m[2]}` : null;
+}
+
+export function slugify(name: string) {
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || "my-project"
+  );
+}

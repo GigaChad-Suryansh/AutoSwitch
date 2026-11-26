@@ -1,5 +1,11 @@
-import type { Agent } from "./agents";
+import type { Agent, WorkMode } from "./agents";
 import type { Project } from "./types";
+
+// Three ways an AI can work on a project:
+//  push  – connected to GitHub and can commit itself (e.g. Grok)
+//  read  – connected to GitHub, can read the repo but not push (Claude, ChatGPT, Gemini)
+//  paste – no GitHub access; everything goes in the prompt
+// Read and paste AIs reply with FILE blocks that autoswitch commits in one click.
 
 const HANDOFF_FORMAT = `# HANDOFF
 ## Project
@@ -23,15 +29,35 @@ One paragraph: what we're building, tech stack, key constraints.
 ## Key files
 - path/to/file: what it does`;
 
+const FILE_FORMAT = `Give every file you create or change as a FILE block, with its full contents (never "rest unchanged"):
+
+FILE: path/to/file.ext
+\`\`\`\`
+full file contents
+\`\`\`\`
+
+Use four backticks around each file, exactly as above.`;
+
+export type Tree = { paths: string[]; truncated: boolean };
+
+function repoUrl(p: Project) {
+  return p.github ? `https://github.com/${p.github.repo}` : p.repoUrl;
+}
+
 function projectBlock(p: Project) {
   return [
     `Project name: ${p.name}`,
     `Goal: ${p.goal || "(not written yet)"}`,
     p.stack ? `Tech stack: ${p.stack}` : null,
-    p.repoUrl ? `GitHub repo: ${p.repoUrl}` : null,
+    repoUrl(p) ? `GitHub repo: ${repoUrl(p)}` : null,
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+function treeBlock(tree?: Tree) {
+  if (!tree?.paths.length) return "";
+  return `\nFiles in the repo right now:\n${tree.paths.map((x) => `- ${x}`).join("\n")}${tree.truncated ? "\n- (more files not shown)" : ""}\n`;
 }
 
 function roadmapBlock(p: Project) {
@@ -40,19 +66,34 @@ function roadmapBlock(p: Project) {
   return `\nCurrent roadmap:\n${lines}\n`;
 }
 
+function memoryFiles(mode: WorkMode) {
+  return mode === "push"
+    ? `Keep HANDOFF.md (where the project stands, format below) and ROADMAP.md (a "- [ ]" checklist, ticked as we finish) up to date, and commit them together with the code they describe.`
+    : `Keep HANDOFF.md (where the project stands, format below) and ROADMAP.md (a "- [ ]" checklist, ticked as we finish) up to date. Whenever they change, include them as FILE blocks too.`;
+}
+
+function workRules(mode: WorkMode, repo: string) {
+  if (mode === "push") {
+    return `You're connected to GitHub with write access. Work directly in ${repo}:
+- After each step, commit and push your changes to the default branch with a clear commit message. Don't just reply with code.
+- ${memoryFiles(mode)}`;
+  }
+  return `${mode === "read" ? `You can read ${repo} through your GitHub connection, but you can't push. ` : ""}I commit your files with autoswitch, so:
+- ${FILE_FORMAT.replace(/\n/g, "\n  ")}
+- ${memoryFiles(mode)}`;
+}
+
 /** First message for the very first AI on a new project. */
-export function kickoffPrompt(p: Project, agent: Agent) {
-  return `You are ${agent.name}, and you're the first AI working on a new project. Other AIs may take over later when my usage limit runs out, so we keep the project's memory in the GitHub repo, not in this chat.
+export function kickoffPrompt(p: Project, agent: Agent, mode: WorkMode) {
+  const repo = repoUrl(p) || "the repo";
+  return `You are ${agent.name}, and you're the first AI working on a new project. Other AIs will take over when my usage limit runs out, so the project's memory lives in the GitHub repo, not in this chat.
 
 ${projectBlock(p)}
 ${roadmapBlock(p)}
 How we work:
 1. Start by proposing a short roadmap (5–10 steps) and the folder structure. Wait for my "go".
-2. Work in small steps. After each step, give me the full contents of every file you created or changed so I can commit it.
-3. Keep two files in the repo up to date and give me their latest version whenever they change:
-   - HANDOFF.md: where the project stands (format below)
-   - ROADMAP.md: the checklist of steps, ticked as we finish them
-4. If I say "write the handoff", reply with only the HANDOFF.md content.
+2. Work in small steps.
+${workRules(mode, repo)}
 
 HANDOFF.md format:
 ${HANDOFF_FORMAT}
@@ -61,28 +102,57 @@ Begin with step 1.`;
 }
 
 /** Sent to the current AI just before its limit runs out. */
-export function handoffRequestPrompt(p: Project) {
+export function handoffRequestPrompt(p: Project, mode: WorkMode) {
+  if (mode === "push") {
+    return `My usage limit is about to run out and another AI will continue "${p.name}". Update HANDOFF.md and ROADMAP.md so it can resume without asking me anything, then commit and push them to the repo now.
+
+HANDOFF.md format:
+${HANDOFF_FORMAT}`;
+  }
   return `My usage limit is about to run out and another AI will continue "${p.name}". Write the handoff now, so it can resume without asking me anything.
 
-Reply with only the HANDOFF.md content, in exactly this format:
+If any changed files haven't been given to me yet, give them first as FILE blocks. Then give HANDOFF.md and ROADMAP.md as FILE blocks:
 
-${HANDOFF_FORMAT}`;
+FILE: HANDOFF.md
+\`\`\`\`
+${HANDOFF_FORMAT}
+\`\`\`\``;
 }
 
 /** First message for the next AI, picking up where the last one stopped. */
-export function resumePrompt(p: Project, next: Agent, from?: Agent) {
-  const handoff = p.handoff.trim() || "(No handoff was saved. Ask me for the current state before writing code.)";
-  return `You are ${next.name}, taking over a project${from ? ` from ${from.name}` : ""} because its usage limit ran out. The handoff below is the source of truth.
+export function resumePrompt(p: Project, next: Agent, mode: WorkMode, from?: Agent, tree?: Tree) {
+  const repo = repoUrl(p) || "the repo";
+  const intro = `You are ${next.name}, taking over a project${from ? ` from ${from.name}` : ""} because its usage limit ran out.`;
+  const rules = `Rules:
+- Don't redo finished work, and don't change anything under "Decisions made" in HANDOFF.md.
+- Work in small steps.
+${workRules(mode, repo)}`;
+  const finish = `First, reply with a 3-line summary of where we are and what you'll do next. Then wait for my "go".`;
+
+  if (mode !== "paste") {
+    // Short prompt: the AI reads the state straight from GitHub.
+    return `${intro}
 
 ${projectBlock(p)}
-${roadmapBlock(p)}
-Rules:
-- Don't redo finished work, and don't change anything under "Decisions made".
-- Work in small steps. After each step, give me the full contents of every file you changed so I can commit it.
-- Keep HANDOFF.md and ROADMAP.md in the repo up to date. If I say "write the handoff", reply with only the HANDOFF.md content in the same format.
+
+Start by reading HANDOFF.md and ROADMAP.md in ${repo}, then the files listed under "Key files". They're the source of truth${
+      mode === "read" && next.id === "gemini" ? " (if you imported the repo earlier, import it again so you see the latest commits)" : ""
+    }.
+
+${rules}
+
+${finish}`;
+  }
+
+  const handoff = p.handoff.trim() || "(No handoff was saved. Ask me for the current state before writing code.)";
+  return `${intro} The handoff below is the source of truth.
+
+${projectBlock(p)}
+${roadmapBlock(p)}${treeBlock(tree)}
+${rules}
 - If you need a file's code that isn't below, ask me for it instead of guessing.
 
-First, reply with a 3-line summary of where we are and what you'll do next. Then wait for my "go".
+${finish}
 
 ---
 ${handoff}

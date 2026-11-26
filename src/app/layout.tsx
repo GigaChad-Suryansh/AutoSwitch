@@ -6,6 +6,7 @@ import "@fontsource/ibm-plex-sans/500.css";
 import "@fontsource/ibm-plex-sans/600.css";
 import "./globals.css";
 import { Toaster } from "@/components/Toaster";
+import { GitHubButton } from "@/components/GitHubConnect";
 
 export const metadata: Metadata = {
   title: "autoswitch",
@@ -22,12 +23,15 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <Logo />
               autoswitch
             </Link>
-            <Link
-              href="/new"
-              className="rounded-full bg-baton px-4 py-2 text-sm font-semibold text-baton-ink hover:opacity-90"
-            >
-              New project
-            </Link>
+            <div className="flex items-center gap-2 sm:gap-3">
+              <GitHubButton />
+              <Link
+                href="/new"
+                className="rounded-full bg-baton px-4 py-2 text-sm font-semibold text-baton-ink hover:opacity-90"
+              >
+                New project
+              </Link>
+            </div>
           </div>
         </header>
         <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">{children}</main>

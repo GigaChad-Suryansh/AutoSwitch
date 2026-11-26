@@ -20,6 +20,21 @@ export type LogEntry = {
   kind: "start" | "switch" | "handoff" | "note" | "roadmap";
 };
 
+export type GitHubLink = {
+  /** "owner/name" */
+  repo: string;
+  /** Push HANDOFF.md / ROADMAP.md automatically after changes */
+  autoSync: boolean;
+  /** Blob shas of the files as of the last pull or push, to spot changes made on GitHub */
+  handoffSha?: string;
+  roadmapSha?: string;
+  /** Fingerprint of handoff + roadmap at the last sync; differs when there are unpushed changes */
+  syncedSig?: string;
+  lastSyncedAt?: number;
+  /** Commit message to use for the next automatic push */
+  pendingMessage?: string;
+};
+
 export type Project = {
   id: string;
   name: string;
@@ -33,4 +48,5 @@ export type Project = {
   handoff: string;
   roadmap: RoadmapItem[];
   log: LogEntry[];
+  github?: GitHubLink;
 };

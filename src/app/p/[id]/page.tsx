@@ -6,8 +6,11 @@ import { Suspense, useState } from "react";
 import { copy, copyAndOpen } from "@/components/CopyOpen";
 import { RelayTrack } from "@/components/RelayTrack";
 import { SwitchDialog } from "@/components/SwitchDialog";
+import { useWorkMode } from "@/components/AgentSetup";
+import { CommitReply } from "@/components/CommitReply";
+import { RepoPanel } from "@/components/RepoPanel";
 import { toast } from "@/components/Toaster";
-import { getAgent } from "@/lib/agents";
+import { getAgent, type Agent } from "@/lib/agents";
 import { download, handoffSummary, mergeRoadmap, roadmapMarkdown } from "@/lib/handoff";
 import { kickoffPrompt, resumePrompt } from "@/lib/prompts";
 import { deleteProject, logEntry, uid, updateProject, useHydrated, useProject } from "@/lib/store";
@@ -25,7 +28,9 @@ function ProjectPage() {
   const { id } = useParams<{ id: string }>();
   const project = useProject(id);
   const hydrated = useHydrated();
-  const started = useSearchParams().get("started") === "1";
+  const params = useSearchParams();
+  const started = params.get("started") === "1";
+  const opened = params.get("opened") === "1";
   const [switching, setSwitching] = useState(false);
 
   if (!hydrated) return null;
@@ -68,31 +73,14 @@ function ProjectPage() {
         </button>
       </header>
 
-      {started && agent && project.sessions.length === 1 && <StartedBanner project={project} />}
+      {started && agent && project.sessions.length === 1 && <StartedBanner project={project} agent={agent} opened={opened} />}
 
       <section className="mt-10" aria-labelledby="relay">
         <h2 id="relay" className="sr-only">
           Relay
         </h2>
         <RelayTrack sessions={project.sessions} />
-        {agent && (
-          <p className="mt-3 text-sm text-muted">
-            {agent.name} tab closed?{" "}
-            <button
-              type="button"
-              onClick={() =>
-                copyAndOpen(
-                  project.sessions.length === 1 && !project.handoff ? kickoffPrompt(project, agent) : resumePrompt(project, agent),
-                  agent.url,
-                  agent.name,
-                )
-              }
-              className="font-semibold text-baton hover:underline"
-            >
-              Reopen {agent.name} with the prompt
-            </button>
-          </p>
-        )}
+        {agent && <ReopenLink project={project} agent={agent} />}
       </section>
 
       <div className="mt-12 grid gap-12 lg:grid-cols-[1.15fr_1fr]">
@@ -100,6 +88,10 @@ function ProjectPage() {
         <HandoffPanel key={project.handoff ? "has-handoff" : "no-handoff"} project={project} />
         <RoadmapPanel project={project} />
       </div>
+
+      <RepoPanel project={project} />
+
+      <CommitReply project={project} agentName={agent?.name} />
 
       <LogPanel project={project} />
 
@@ -110,22 +102,64 @@ function ProjectPage() {
   );
 }
 
-function StartedBanner({ project }: { project: Project }) {
-  const agent = getAgent(project.sessions[0].agentId);
+/** Kickoff prompt for a fresh project, resume prompt once it has history. */
+function usePromptFor(project: Project, agent: Agent) {
+  const mode = useWorkMode(agent, !!project.github);
+  const fresh = project.sessions.length === 1 && !project.handoff;
+  return {
+    mode,
+    fresh,
+    prompt: () => (fresh ? kickoffPrompt(project, agent, mode) : resumePrompt(project, agent, mode)),
+  };
+}
+
+function ReopenLink({ project, agent }: { project: Project; agent: Agent }) {
+  const { prompt } = usePromptFor(project, agent);
+  return (
+    <p className="mt-3 text-sm text-muted">
+      {agent.name} tab closed?{" "}
+      <button type="button" onClick={() => copyAndOpen(prompt(), agent.url, agent.name)} className="font-semibold text-baton hover:underline">
+        Reopen {agent.name} with the prompt
+      </button>
+    </p>
+  );
+}
+
+function StartedBanner({ project, agent, opened }: { project: Project; agent: Agent; opened: boolean }) {
+  const { prompt, mode } = usePromptFor(project, agent);
+  const after =
+    mode === "push"
+      ? `${agent.name} will push its work to ${project.github?.repo}. This page picks up HANDOFF.md and ROADMAP.md when you come back to it.`
+      : mode === "read"
+        ? `${agent.name} reads the repo itself. Paste its replies into Commit AI reply below to save files to GitHub.`
+        : `When ${agent.name} replies with files, paste the reply into Commit AI reply below.`;
   return (
     <div className="mt-8 rounded-2xl border border-lane bg-lane-soft p-5">
-      <p className="font-semibold">{agent.name} is open in a new tab and the kickoff prompt is on your clipboard.</p>
-      <p className="mt-1 text-sm text-muted">
-        Paste it there to begin. When {agent.name} sends HANDOFF.md or ROADMAP.md, paste them below so this page stays current.
-        Nothing opened?{" "}
-        <button
-          type="button"
-          onClick={() => copyAndOpen(kickoffPrompt(project, agent), agent.url, agent.name)}
-          className="font-semibold text-baton hover:underline"
-        >
-          Open {agent.name} again
-        </button>
-      </p>
+      {opened ? (
+        <>
+          <p className="font-semibold">{agent.name} is open in a new tab and the kickoff prompt is on your clipboard.</p>
+          <p className="mt-1 text-sm text-muted">
+            Paste it there to begin. {after} Nothing opened?{" "}
+            <button type="button" onClick={() => copyAndOpen(prompt(), agent.url, agent.name)} className="font-semibold text-baton hover:underline">
+              Open {agent.name} again
+            </button>
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="font-semibold">
+            {project.github ? `Repo ${project.github.repo} is ready.` : "Project created."} Next, give {agent.name} the kickoff prompt.
+          </p>
+          <p className="mt-1 text-sm text-muted">{after}</p>
+          <button
+            type="button"
+            onClick={() => copyAndOpen(prompt(), agent.url, agent.name)}
+            className="mt-4 rounded-full bg-baton px-5 py-2.5 text-sm font-semibold text-baton-ink hover:opacity-90"
+          >
+            Copy kickoff prompt and open {agent.name}
+          </button>
+        </>
+      )}
     </div>
   );
 }

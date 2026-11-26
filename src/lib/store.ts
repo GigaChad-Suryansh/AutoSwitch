@@ -88,3 +88,43 @@ export function importProjects(list: Project[]) {
   list.forEach((p) => existing.set(p.id, p));
   write([...existing.values()].sort((a, b) => b.updatedAt - a.updatedAt));
 }
+
+// ---- Which AIs the user has connected to GitHub (shared by all projects) ----
+
+const AGENTS_KEY = "autoswitch.githubAgents.v1";
+const agentListeners = new Set<() => void>();
+let agentCache: string[] | null = null;
+const NO_AGENTS: string[] = [];
+
+function readAgents(): string[] {
+  if (agentCache) return agentCache;
+  try {
+    agentCache = JSON.parse(localStorage.getItem(AGENTS_KEY) ?? "[]") as string[];
+  } catch {
+    agentCache = [];
+  }
+  return agentCache;
+}
+
+export function useConnectedAgents(): string[] {
+  return useSyncExternalStore(
+    (cb) => {
+      agentListeners.add(cb);
+      return () => agentListeners.delete(cb);
+    },
+    readAgents,
+    () => NO_AGENTS,
+  );
+}
+
+export function setAgentConnected(id: string, on: boolean) {
+  const cur = readAgents().filter((a) => a !== id);
+  agentCache = on ? [...cur, id] : cur;
+  try {
+    localStorage.setItem(AGENTS_KEY, JSON.stringify(agentCache));
+  } catch {}
+  agentListeners.forEach((l) => l());
+}
+
+/** Non-hook read, for event handlers. */
+export const readConnectedAgents = () => readAgents();

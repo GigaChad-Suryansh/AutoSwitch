@@ -15,9 +15,10 @@ export async function copy(text: string, msg = "Copied") {
 
 /** Copies the prompt, then opens the AI's own website in a new tab. */
 export async function copyAndOpen(text: string, url: string, name: string) {
-  // Open first so popup blockers see it as part of the click.
+  // Copy first: once the new tab opens this page loses focus and the clipboard refuses writes.
+  // The copy is near-instant, so the click still counts as the reason for opening the tab.
+  await copy(text, `Prompt copied. Paste it into ${name}`);
   window.open(url, "_blank", "noopener,noreferrer");
-  await copy(text, `Prompt copied — paste it into ${name}`);
 }
 
 export function PromptBox({ text, label }: { text: string; label: string }) {
