@@ -1,0 +1,220 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { AGENTS, getAgent, openUrl, PREFILL_MAX, workMode, type Agent } from "@/lib/agents";
+import { repoActivity, useGitHub, type Activity } from "@/lib/github-client";
+import { autoResumePrompt } from "@/lib/prompts";
+import { logEntry, uid, updateProject, useConnectedAgents } from "@/lib/store";
+import type { Project } from "@/lib/types";
+import { AgentPicker } from "./AgentPicker";
+import { AgentSetup } from "./AgentSetup";
+import { toast } from "./Toaster";
+
+// Cache of "what happened in the repo since the current AI started", per project,
+// kept fresh in the background so a switch is one instant click.
+const cache = new Map<string, Activity>();
+
+function useActivity(project: Project, enabled: boolean) {
+  const live = project.sessions.find((s) => !s.endedAt);
+  const since = live?.startedAt ?? project.sessions.at(-1)?.startedAt ?? project.createdAt;
+  const key = `${project.id}:${since}`;
+  const [activity, setActivity] = useState<Activity | undefined>(() => cache.get(key));
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const repo = project.github?.repo;
+
+  const refresh = useCallback(async () => {
+    if (!enabled || !repo) return;
+    const cached = cache.get(key);
+    if (cached && Date.now() - cached.checkedAt < 2000) return; // just checked
+    setLoading(true);
+    try {
+      const a = await repoActivity(repo, since);
+      cache.set(key, a);
+      setActivity(a);
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, [enabled, repo, key, since]);
+
+  useEffect(() => {
+    setActivity(cache.get(key));
+    refresh();
+    const onFocus = () => document.visibilityState === "visible" && refresh();
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    const t = setInterval(onFocus, 45_000);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+      clearInterval(t);
+    };
+  }, [key, refresh]);
+
+  return { activity, loading, error, refresh };
+}
+
+// Commits autoswitch made itself (repo setup, syncing HANDOFF/ROADMAP) aren't the AI's work.
+const OWN = /\(autoswitch\)$|^Set up autoswitch|^Initial commit$/;
+function aiOnly(a: Activity | undefined): Activity | undefined {
+  if (!a) return a;
+  const commits = a.commits.filter((c) => !OWN.test(c.message));
+  const dropped = a.commits.length - commits.length;
+  return { ...a, commits, totalCommits: Math.max(commits.length, a.totalCommits - dropped), handoffUpdated: commits.some((c) => c.files.includes("HANDOFF.md")) };
+}
+
+function time(t: number) {
+  return new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+/**
+ * One click per AI: autoswitch reads what the last AI did from GitHub, writes the next AI's prompt,
+ * copies it, and opens the next AI (with the prompt already in place where the site allows).
+ */
+export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvanced: () => void }) {
+  const { user } = useGitHub();
+  const connectedAgents = useConnectedAgents();
+  const linked = !!project.github && !!user;
+  const { activity: raw, loading, error, refresh } = useActivity(project, linked);
+  const activity = aiOnly(raw);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupAgent, setSetupAgent] = useState("chatgpt");
+
+  const live = project.sessions.find((s) => !s.endedAt);
+  const current = live ? getAgent(live.agentId) : undefined;
+  const choices = AGENTS.filter((a) => a.id !== current?.id);
+
+  async function switchTo(next: Agent) {
+    const mode = workMode(next, connectedAgents.includes(next.id), !!project.github);
+    const prompt = autoResumePrompt(
+      project,
+      next,
+      mode,
+      current,
+      activity,
+      activity?.tree,
+      next.prefill ? PREFILL_MAX : undefined,
+    );
+    const { url, prefilled } = openUrl(next, prompt);
+
+    // Copy first (the clipboard refuses writes once the new tab takes focus), then open.
+    let copied = true;
+    try {
+      await navigator.clipboard.writeText(prompt);
+    } catch {
+      copied = false;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+
+    const now = Date.now();
+    updateProject(project.id, (p) => {
+      const log = [...p.log];
+      if (current && activity) {
+        log.push(
+          logEntry(
+            activity.totalCommits
+              ? `${current.name} made ${activity.totalCommits} commit${activity.totalCommits === 1 ? "" : "s"}${activity.handoffUpdated ? " and updated HANDOFF.md" : ""}`
+              : `${current.name} made no commits`,
+            "note",
+          ),
+        );
+      }
+      log.push(logEntry(current ? `Switched ${current.name} → ${next.name}` : `Resumed with ${next.name}`, "switch"));
+      return {
+        ...p,
+        log,
+        sessions: [
+          ...p.sessions.map((s) => (s.endedAt ? s : { ...s, endedAt: now, endReason: "Limit reached" })),
+          { id: uid(), agentId: next.id, startedAt: now },
+        ],
+      };
+    });
+
+    toast(
+      prefilled
+        ? `Opened ${next.name} with the prompt${copied ? ". If the box is empty, paste (Ctrl+V)" : ""}`
+        : copied
+          ? `Prompt copied. Paste it into ${next.name} (Ctrl+V)`
+          : `Opened ${next.name}. Copy the prompt from Reopen if needed`,
+    );
+  }
+
+  // What autoswitch knows about the last AI's work, in one line.
+  let status: React.ReactNode;
+  if (!project.github) status = "No repo linked, so the prompt uses the last saved handoff.";
+  else if (!user) status = "Connect GitHub so autoswitch can see what the last AI did.";
+  else if (error) status = <span className="text-danger">{error}</span>;
+  else if (!activity) status = "Checking GitHub…";
+  else if (!current) status = "Ready to resume from the latest HANDOFF.md.";
+  else if (activity.totalCommits === 0) {
+    status =
+      workMode(current, connectedAgents.includes(current.id), true) === "push"
+        ? `${current.name} hasn't pushed anything since ${time(live!.startedAt)}. Ask it to push before you switch.`
+        : `Nothing from ${current.name} reached GitHub since ${time(live!.startedAt)}. Commit its replies below first, or the next AI won't see that work.`;
+  } else {
+    status = `${current.name} made ${activity.totalCommits} commit${activity.totalCommits === 1 ? "" : "s"} since ${time(live!.startedAt)}${
+      activity.handoffUpdated ? " and updated HANDOFF.md." : ". HANDOFF.md wasn't updated, so the next AI will update it first."
+    }`;
+  }
+
+  return (
+    <section aria-labelledby="switch" className="mt-8 rounded-3xl border border-line bg-surface p-5 sm:p-6" onPointerEnter={() => refresh()}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="switch" className="font-display text-xl font-bold">
+          {current ? "Switch to" : "Resume with"}
+        </h2>
+        <p className="text-sm text-muted" aria-live="polite">
+          {loading && activity ? "Updating… " : ""}
+          {status}
+        </p>
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {choices.map((a) => {
+          const mode = workMode(a, connectedAgents.includes(a.id), !!project.github);
+          const hint = a.prefill ? "Opens with the prompt" : "Opens, you paste";
+          const title = mode === "paste" && a.github.read ? `Connect GitHub in ${a.name} for a shorter prompt` : undefined;
+          return (
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => switchTo(a)}
+              title={title}
+              className="group flex items-center gap-2.5 rounded-xl border border-line bg-paper px-3 py-3 text-left hover:border-baton hover:bg-surface"
+            >
+              <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: a.color }} />
+              <span className="min-w-0">
+                <span className="block font-semibold leading-tight group-hover:text-baton">{a.name}</span>
+                <span className="block text-xs text-muted">{hint}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+        <button type="button" onClick={() => setSetupOpen((o) => !o)} aria-expanded={setupOpen} className="font-semibold text-muted hover:text-ink">
+          Connect GitHub inside an AI
+        </button>
+        {current && (
+          <button type="button" onClick={onAdvanced} className="font-semibold text-muted hover:text-ink">
+            Ask {current.name} for a handoff first
+          </button>
+        )}
+      </div>
+
+      {setupOpen && (
+        <div className="mt-4 border-t border-line pt-4">
+          <p className="mb-3 text-sm text-muted">
+            AIs connected to GitHub get a short prompt and read the project straight from your repo.
+          </p>
+          <AgentPicker value={setupAgent} onChange={setSetupAgent} />
+          <AgentSetup agent={getAgent(setupAgent)} hasRepo={!!project.github} />
+        </div>
+      )}
+    </section>
+  );
+}

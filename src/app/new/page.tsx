@@ -78,6 +78,8 @@ export default function NewProject() {
         const r = await createRepo({ name: effectiveRepoName, description: base.goal, private: priv, files: repoSeedFiles(base) });
         project = {
           ...base,
+          // Start the AI's session after the repo exists, so setup commits don't count as its work.
+          sessions: [{ ...base.sessions[0], startedAt: Date.now() }],
           repoUrl: r.url,
           github: { repo: r.fullName, autoSync: true, roadmapSha: r.shas[ROADMAP_PATH], syncedSig: contentSig(base), lastSyncedAt: Date.now() },
           log: [...base.log, logEntry(`Created GitHub repo ${r.fullName}`, "note")],

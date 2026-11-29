@@ -6,6 +6,7 @@ import { Suspense, useState } from "react";
 import { copy, copyAndOpen } from "@/components/CopyOpen";
 import { RelayTrack } from "@/components/RelayTrack";
 import { SwitchDialog } from "@/components/SwitchDialog";
+import { SwitchBar } from "@/components/SwitchBar";
 import { useWorkMode } from "@/components/AgentSetup";
 import { CommitReply } from "@/components/CommitReply";
 import { RepoPanel } from "@/components/RepoPanel";
@@ -64,13 +65,6 @@ function ProjectPage() {
             )}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setSwitching(true)}
-          className="rounded-full bg-ink px-6 py-3 font-semibold text-paper hover:opacity-90"
-        >
-          {agent ? "Limit reached? Switch AI" : "Resume with an AI"}
-        </button>
       </header>
 
       {started && agent && project.sessions.length === 1 && <StartedBanner project={project} agent={agent} opened={opened} />}
@@ -81,6 +75,7 @@ function ProjectPage() {
         </h2>
         <RelayTrack sessions={project.sessions} />
         {agent && <ReopenLink project={project} agent={agent} />}
+        <SwitchBar project={project} onAdvanced={() => setSwitching(true)} />
       </section>
 
       <div className="mt-12 grid gap-12 lg:grid-cols-[1.15fr_1fr]">

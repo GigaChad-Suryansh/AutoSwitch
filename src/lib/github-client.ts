@@ -108,3 +108,14 @@ export function slugify(name: string) {
       .slice(0, 60) || "my-project"
   );
 }
+
+export type Activity = {
+  commits: { sha: string; url: string; message: string; date: string; files: string[] }[];
+  totalCommits: number;
+  handoffUpdated: boolean;
+  tree: { paths: string[]; truncated: boolean };
+  checkedAt: number;
+};
+
+export const repoActivity = (repo: string, since: number) =>
+  api<Activity>(`/api/github/activity?repo=${encodeURIComponent(repo)}&since=${encodeURIComponent(new Date(since).toISOString())}`);

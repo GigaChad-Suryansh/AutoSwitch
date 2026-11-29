@@ -160,3 +160,91 @@ ${handoff}
 
 [Paste the code of the files the next steps touch here]`;
 }
+
+// ---- One-click switch: prompt built from GitHub activity, no handoff request needed ----
+
+export type ActivitySummary = {
+  commits: { message: string; date: string; files: string[] }[];
+  totalCommits: number;
+  handoffUpdated: boolean;
+};
+
+function activityBlock(a: ActivitySummary | undefined, from: Agent | undefined, n: number, withFiles: boolean) {
+  if (!a) return "";
+  const who = from?.name ?? "the previous AI";
+  if (!a.commits.length) {
+    return `\nNo commits have landed since ${who} started, so HANDOFF.md and ROADMAP.md show the latest state.\n`;
+  }
+  const shown = a.commits.slice(0, n);
+  const lines = shown.map((c) => {
+    const files = withFiles && c.files.length ? ` (${c.files.slice(0, 4).join(", ")}${c.files.length > 4 ? ", …" : ""})` : "";
+    return `- ${c.message}${files}`;
+  });
+  const more = a.totalCommits - shown.length;
+  return `\nWhat ${who} did (commits since it started, newest first):
+${lines.join("\n")}${more > 0 ? `\n- …and ${more} more in the repo history` : ""}
+${a.handoffUpdated ? "HANDOFF.md was updated in these commits, so it's current." : `HANDOFF.md was NOT updated after this work. Check these commits, then update HANDOFF.md and ROADMAP.md first.`}\n`;
+}
+
+/**
+ * The prompt for the next AI, written by autoswitch from what's in GitHub.
+ * When `maxLength` is set (for links that carry the prompt), it trims detail until it fits.
+ */
+export function autoResumePrompt(
+  p: Project,
+  next: Agent,
+  mode: WorkMode,
+  from: Agent | undefined,
+  activity: ActivitySummary | undefined,
+  tree: Tree | undefined,
+  maxLength?: number,
+) {
+  if (mode === "paste") {
+    // No GitHub access: everything has to be in the prompt (too long for a link anyway).
+    let base = resumePrompt(p, next, mode, from, tree).replace("\nRules:", `${activityBlock(activity, from, 8, true)}\nRules:`);
+    if (activity) {
+      // autoswitch already listed what happened, so drop the manual-paste placeholders.
+      base = base
+        .replace("\n\n[Paste the code of the files the next steps touch here]", "")
+        .replace(
+          "(No handoff was saved. Ask me for the current state before writing code.)",
+          "(No HANDOFF.md yet. Go by the commits above, and ask me for any file you need to see.)",
+        );
+    }
+    return base;
+  }
+  const repo = repoUrl(p) || "the repo";
+  const build = (n: number, withFiles: boolean, goalMax: number) => {
+    const goal = p.goal.length > goalMax ? p.goal.slice(0, goalMax) + "…" : p.goal;
+    return `You are ${next.name}, taking over "${p.name}"${from ? ` from ${from.name}` : ""} because its usage limit ran out.
+
+Repo: ${repo}${goal ? `\nGoal: ${goal}` : ""}${p.stack ? `\nStack: ${p.stack}` : ""}
+
+Read HANDOFF.md and ROADMAP.md in the repo first, then the files under "Key files".${
+      next.id === "gemini" ? " Re-import the repo if you imported it before, so you see the latest commits." : ""
+    }
+${activityBlock(activity, from, n, withFiles)}
+Rules:
+- Don't redo finished work or change "Decisions made" in HANDOFF.md.
+- Work in small steps.
+${workRules(mode, repo).replace("(where the project stands, format below)", "(where the project stands; keep its existing sections)")}
+
+First reply with a 3-line summary of where we are and what you'll do next, then wait for my "go".`;
+  };
+
+  const attempts: [number, boolean, number][] = [
+    [8, true, 400],
+    [6, true, 250],
+    [6, false, 200],
+    [4, false, 150],
+    [2, false, 100],
+    [0, false, 80],
+  ];
+  let out = build(...attempts[0]);
+  if (!maxLength) return out;
+  for (const a of attempts) {
+    out = build(...a);
+    if (out.length <= maxLength) break;
+  }
+  return out;
+}

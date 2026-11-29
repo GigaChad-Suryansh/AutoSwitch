@@ -17,7 +17,7 @@ When your free plan's limit runs out mid-project, autoswitch gets the handoff fr
    | **Read** | Claude, ChatGPT, Gemini | The AI reads the repo and replies with `FILE:` blocks. Paste the reply into **Commit AI reply** and every file is committed in one click. |
    | **Paste** | DeepSeek, Le Chat, Copilot, Perplexity | No GitHub access. The prompt carries the handoff and file list; commit replies the same way. |
 
-5. **Limit reached?** Click *Switch AI*: get the handoff (or have a push-mode AI push it), pick the next AI, and open it with the resume prompt copied.
+5. **Limit reached? One click.** Click the next AI under *Switch to*. autoswitch checks GitHub for what the last AI committed since it started, writes the next AI's prompt from that (including whether HANDOFF.md still needs updating), copies it, and opens the next AI. ChatGPT, Claude, Grok and Perplexity open with the prompt already in place (via their `?q=` links). For the others, you paste it. No need to ask the old AI for a handoff. That's still available under *Ask for a handoff first* if you have messages left.
 
 `HANDOFF.md` and `ROADMAP.md` are synced both ways: autoswitch pulls when you open the project or return to the tab, and pushes a moment after you change something. If both sides changed, it asks which version to keep.
 
@@ -57,9 +57,10 @@ src/
     new/page.tsx           New project: repo + first AI
     p/[id]/page.tsx        Project page: relay, handoff, roadmap, GitHub, log
     api/auth/*             GitHub OAuth, token connect, status, logout
-    api/github/*           Repos, files (multi-file commits), tree, commits
+    api/github/*           Repos, files (multi-file commits), tree, commits, activity
   components/
-    SwitchDialog.tsx       The "switch AI" flow
+    SwitchBar.tsx          One-click switching from GitHub activity
+    SwitchDialog.tsx       Switch with a handoff from the current AI
     AgentSetup.tsx         Per-AI GitHub setup steps and work mode
     CommitReply.tsx        Paste an AI reply, commit its FILE blocks
     RepoPanel.tsx          Link/create repo, auto-sync, latest commits
@@ -77,4 +78,5 @@ src/
 
 - [x] Phase 1: projects, AI picker, prompts, switch flow, roadmap, log, backup
 - [x] Phase 2: GitHub sign-in, create/link repos, two-way HANDOFF/ROADMAP sync, per-AI GitHub setup, commit AI replies
+- [x] Phase 2.5: one-click switching from GitHub activity, prompts carried in the link
 - [ ] Phase 3: optional API mode (Gemini, Groq, OpenRouter free tiers) for automatic switching on rate limits

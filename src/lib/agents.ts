@@ -18,7 +18,22 @@ export type Agent = {
   /** Brand-neutral dot colour used on the relay track */
   color: string;
   github: GitHubAccess;
+  /**
+   * Opens the AI with the prompt already in its message box (or sent).
+   * These ?q= links aren't official APIs and can change, so autoswitch always copies the prompt too.
+   */
+  prefill?: (prompt: string) => string;
 };
+
+/** Long prompts make long links that browsers or the site may cut off. */
+export const PREFILL_MAX = 1800;
+
+export function openUrl(agent: Agent, prompt: string): { url: string; prefilled: boolean } {
+  if (agent.prefill && prompt.length <= PREFILL_MAX) return { url: agent.prefill(prompt), prefilled: true };
+  return { url: agent.url, prefilled: false };
+}
+
+const q = (base: string) => (prompt: string) => `${base}${encodeURIComponent(prompt)}`;
 
 const NO_GITHUB: GitHubAccess = {
   read: false,
@@ -37,6 +52,7 @@ export const AGENTS: Agent[] = [
     maker: "Anthropic",
     url: "https://claude.ai/new",
     color: "#C2703D",
+    prefill: q("https://claude.ai/new?q="),
     github: {
       read: true,
       write: false,
@@ -56,6 +72,7 @@ export const AGENTS: Agent[] = [
     maker: "OpenAI",
     url: "https://chatgpt.com/",
     color: "#10A37F",
+    prefill: q("https://chatgpt.com/?q="),
     github: {
       read: true,
       write: false,
@@ -91,6 +108,7 @@ export const AGENTS: Agent[] = [
     maker: "xAI",
     url: "https://grok.com/",
     color: "#6B7385",
+    prefill: q("https://grok.com/?q="),
     github: {
       read: true,
       write: true,
@@ -107,7 +125,15 @@ export const AGENTS: Agent[] = [
   { id: "deepseek", name: "DeepSeek", maker: "DeepSeek", url: "https://chat.deepseek.com/", color: "#5B6CFF", github: NO_GITHUB },
   { id: "lechat", name: "Le Chat", maker: "Mistral", url: "https://chat.mistral.ai/chat", color: "#F27A1A", github: NO_GITHUB },
   { id: "copilot", name: "Copilot", maker: "Microsoft", url: "https://copilot.microsoft.com/", color: "#2BA5C9", github: NO_GITHUB },
-  { id: "perplexity", name: "Perplexity", maker: "Perplexity", url: "https://www.perplexity.ai/", color: "#1F8A8A", github: NO_GITHUB },
+  {
+    id: "perplexity",
+    name: "Perplexity",
+    maker: "Perplexity",
+    url: "https://www.perplexity.ai/",
+    color: "#1F8A8A",
+    github: NO_GITHUB,
+    prefill: q("https://www.perplexity.ai/search?q="),
+  },
 ];
 
 export function getAgent(id: string): Agent {
