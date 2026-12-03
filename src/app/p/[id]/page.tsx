@@ -56,7 +56,7 @@ function ProjectPage() {
     <div>
       <header className="flex flex-wrap items-start justify-between gap-6">
         <div className="min-w-0 max-w-2xl">
-          <h1 className="font-display text-4xl font-extrabold sm:text-5xl">{project.name}</h1>
+          <h1 className="font-display text-4xl font-bold sm:text-5xl">{project.name}</h1>
           {project.goal && <p className="mt-3 text-lg text-muted">{project.goal}</p>}
           <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
             {project.stack && <span>{project.stack}</span>}
@@ -80,7 +80,7 @@ function ProjectPage() {
         <SwitchBar project={project} onAdvanced={() => setSwitching(true)} />
       </section>
 
-      <div className="mt-12 grid gap-12 lg:grid-cols-[1.15fr_1fr]">
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1.15fr_1fr]">
         {/* Remount when a handoff first arrives (e.g. from the switch dialog) so it leaves edit mode. */}
         <HandoffPanel key={project.handoff ? "has-handoff" : "no-handoff"} project={project} />
         <RoadmapPanel project={project} />
@@ -179,9 +179,9 @@ function HandoffPanel({ project }: { project: Project }) {
   }
 
   return (
-    <section aria-labelledby="where">
+    <section aria-labelledby="where" className="card min-w-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-        <h2 id="where" className="font-display text-2xl font-bold">
+        <h2 id="where" className="font-display text-2xl font-semibold">
           Where it stands
         </h2>
         {project.handoff && !editing && (
@@ -252,7 +252,7 @@ function Summary({ title, items, empty, ordered }: { title: string; items: strin
   const List = ordered ? "ol" : "ul";
   return (
     <div>
-      <h3 className="font-display text-base font-bold">{title}</h3>
+      <h3 className="font-display text-base font-semibold">{title}</h3>
       {items.length ? (
         <List className={`mt-2 space-y-1.5 pl-5 ${ordered ? "list-decimal" : "list-disc"} marker:text-muted`}>
           {items.map((t) => (
@@ -295,9 +295,9 @@ function RoadmapPanel({ project }: { project: Project }) {
   }
 
   return (
-    <section aria-labelledby="roadmap">
+    <section aria-labelledby="roadmap" className="card min-w-0">
       <div className="flex items-baseline justify-between gap-4">
-        <h2 id="roadmap" className="font-display text-2xl font-bold">
+        <h2 id="roadmap" className="font-display text-2xl font-semibold">
           Roadmap
         </h2>
         {total > 0 && (
@@ -333,7 +333,7 @@ function RoadmapPanel({ project }: { project: Project }) {
               type="button"
               onClick={() => remove(r.id)}
               aria-label={`Remove ${r.text}`}
-              className="text-muted opacity-0 hover:text-danger focus:opacity-100 group-hover:opacity-100"
+              className="text-muted opacity-0 hover:text-danger focus:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
             >
               ×
             </button>
@@ -370,8 +370,8 @@ function LogPanel({ project }: { project: Project }) {
   }
 
   return (
-    <section aria-labelledby="log" className="mt-16">
-      <h2 id="log" className="font-display text-2xl font-bold">
+    <section aria-labelledby="log" className="card mt-6">
+      <h2 id="log" className="font-display text-2xl font-semibold">
         What happened
       </h2>
       <form onSubmit={add} className="mt-4 flex max-w-xl gap-2">

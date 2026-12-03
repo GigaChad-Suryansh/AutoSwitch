@@ -42,7 +42,7 @@ export default function Home() {
   if (!projects.length) {
     return (
       <section className="mx-auto max-w-2xl py-10">
-        <h1 className="font-display text-5xl font-extrabold sm:text-6xl">
+        <h1 className="font-display text-5xl font-bold tracking-tight sm:text-6xl">
           Your AI hit its limit. Your project doesn&apos;t have to stop.
         </h1>
         <p className="mt-6 max-w-xl text-lg text-muted">
@@ -83,7 +83,7 @@ export default function Home() {
   return (
     <section>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="font-display text-4xl font-extrabold">Projects</h1>
+        <h1 className="font-display text-4xl font-bold">Projects</h1>
         <div className="flex gap-4 text-sm font-semibold text-muted">
           <button type="button" onClick={() => fileRef.current?.click()} className="hover:text-ink">
             Import backup
@@ -101,7 +101,7 @@ export default function Home() {
 
       <OpenFromGitHub />
 
-      <ul className="mt-8 divide-y divide-line border-y border-line">
+      <ul className="card mt-6 divide-y divide-line !py-1">
         {projects.map((p) => {
           const live = p.sessions.find((s) => !s.endedAt);
           const agent = live ? getAgent(live.agentId) : null;
@@ -110,7 +110,7 @@ export default function Home() {
             <li key={p.id}>
               <Link href={`/p/${p.id}`} className="group flex flex-wrap items-center gap-x-6 gap-y-2 py-5">
                 <span className="min-w-0 flex-1">
-                  <span className="block font-display text-2xl font-bold group-hover:text-baton">{p.name}</span>
+                  <span className="block font-display text-2xl font-semibold group-hover:text-baton">{p.name}</span>
                   {p.goal && <span className="mt-0.5 line-clamp-1 block text-muted">{p.goal}</span>}
                 </span>
                 <span className="flex items-center gap-2 text-sm">

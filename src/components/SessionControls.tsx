@@ -31,7 +31,7 @@ export function SessionControls({ project, commitDates }: { project: Project; co
     toast(`Paused. Pick an AI under Resume with when you're back`);
   }
 
-  const style = "rounded-full border border-line bg-surface px-4 py-2 text-sm font-semibold hover:border-muted";
+  const style = "rounded-full bg-fill px-4 py-2 text-sm font-medium hover:bg-line";
   return (
     <div className="mt-3 flex flex-wrap gap-2">
       {prev && (

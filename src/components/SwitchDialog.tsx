@@ -142,7 +142,7 @@ export function SwitchDialog({ project, open, onClose }: { project: Project; ope
     >
       <div className="max-h-[88dvh] overflow-y-auto p-6 sm:p-8">
         <div className="flex items-start justify-between gap-4">
-          <h2 className="font-display text-3xl font-extrabold">
+          <h2 className="font-display text-3xl font-bold">
             {ready ? `Ready for ${getAgent(ready.agentId).name}` : current ? `Pass the baton from ${current.name}` : "Resume the project"}
           </h2>
           <button type="button" onClick={onClose} aria-label="Close" className="text-2xl leading-none text-muted hover:text-ink">
@@ -260,7 +260,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
     <li className="flex gap-4">
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink font-display font-bold text-paper">{n}</span>
       <div className="min-w-0 flex-1">
-        <h3 className="mb-3 pt-1 font-display text-lg font-bold">{title}</h3>
+        <h3 className="mb-3 pt-1 font-display text-lg font-semibold">{title}</h3>
         {children}
       </div>
     </li>

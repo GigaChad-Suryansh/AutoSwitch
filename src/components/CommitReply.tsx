@@ -87,10 +87,10 @@ export function CommitReply({
   }
 
   return (
-    <section aria-label="Commit AI reply" className={compact ? "" : "mt-16"}>
+    <section aria-label="Commit AI reply" className={compact ? "" : "card mt-6"}>
       {!compact && (
         <>
-          <h2 className="font-display text-2xl font-bold">Commit AI reply</h2>
+          <h2 className="font-display text-2xl font-semibold">Commit AI reply</h2>
           <p className="mt-1 max-w-2xl text-muted">
             Copy {agentName ? `${agentName}'s` : "the AI's"} whole reply and paste it here. Every FILE block in it gets committed to
             the repo together.

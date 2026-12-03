@@ -61,9 +61,9 @@ export function RepoPanel({ project }: { project: Project }) {
 
 function Shell({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <section aria-labelledby="github" className="mt-12 rounded-3xl border border-line bg-surface p-6">
+    <section aria-labelledby="github" className="card mt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="github" className="flex items-center gap-2 font-display text-2xl font-bold">
+        <h2 id="github" className="flex items-center gap-2 font-display text-2xl font-semibold">
           <GitHubMark size={20} /> GitHub
         </h2>
         {right}
@@ -349,7 +349,7 @@ function Synced({ project }: { project: Project }) {
       )}
 
       <div className="mt-6">
-        <h3 className="font-display text-base font-bold">Latest commits</h3>
+        <h3 className="font-display text-base font-semibold">Latest commits</h3>
         {commits === null ? (
           <p className="mt-2 text-sm text-muted">Loading…</p>
         ) : commits.length === 0 ? (

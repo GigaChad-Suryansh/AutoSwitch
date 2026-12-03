@@ -159,7 +159,7 @@ function ConnectDialog() {
     >
       <div className="p-6 sm:p-8">
         <div className="flex items-start justify-between gap-4">
-          <h2 className="font-display text-2xl font-extrabold">Connect GitHub</h2>
+          <h2 className="font-display text-2xl font-semibold">Connect GitHub</h2>
           <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="text-2xl leading-none text-muted hover:text-ink">
             ×
           </button>

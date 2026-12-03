@@ -182,9 +182,9 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
   return (
     <>
       <SessionControls project={project} commitDates={!linked ? [] : activity?.commits.map((c) => c.date)} />
-      <section aria-labelledby="switch" className="mt-8 rounded-3xl border border-line bg-surface p-5 sm:p-6" onPointerEnter={() => refresh()}>
+      <section aria-labelledby="switch" className="card mt-8" onPointerEnter={() => refresh()}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 id="switch" className="font-display text-xl font-bold">
+          <h2 id="switch" className="font-display text-xl font-semibold">
             {current ? "Switch to" : "Resume with"}
           </h2>
           <p className="text-sm text-muted" aria-live="polite">
@@ -204,7 +204,7 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
                 type="button"
                 onClick={() => pick(a)}
                 title={title}
-                className="group flex items-center gap-2.5 rounded-xl border border-line bg-paper px-3 py-3 text-left hover:border-baton hover:bg-surface"
+                className="group flex items-center gap-2.5 rounded-2xl bg-paper px-3.5 py-3 text-left hover:bg-fill dark:bg-fill dark:hover:bg-line"
               >
                 <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: a.color }} />
                 <span className="min-w-0">

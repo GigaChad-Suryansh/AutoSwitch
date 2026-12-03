@@ -36,7 +36,7 @@ export function RelayTrack({ sessions: all }: { sessions: Session[] }) {
             >
               <div className="flex items-center gap-2">
                 <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: a.color }} />
-                <span className="font-display text-lg font-bold">{a.name}</span>
+                <span className="font-display text-lg font-semibold">{a.name}</span>
               </div>
               <p className="mt-1 text-xs text-muted">
                 {live ? `Running for ${duration(s)}` : `${duration(s)}${s.endReason ? `, ${s.endReason.toLowerCase()}` : ""}`}

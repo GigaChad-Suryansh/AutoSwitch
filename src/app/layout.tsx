@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import "@fontsource-variable/bricolage-grotesque";
-import "@fontsource/ibm-plex-sans/400.css";
-import "@fontsource/ibm-plex-sans/500.css";
-import "@fontsource/ibm-plex-sans/600.css";
+import "@fontsource-variable/inter";
 import "./globals.css";
 import { Toaster } from "@/components/Toaster";
 import { GitHubButton } from "@/components/GitHubConnect";
@@ -17,9 +14,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body className="antialiased min-h-dvh">
-        <header className="border-b border-line">
-          <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4 sm:px-6">
-            <Link href="/" className="flex items-center gap-2.5 font-display text-xl font-bold tracking-tight">
+        <header className="glass sticky top-0 z-30 border-b border-line">
+          <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-2.5 sm:px-6">
+            <Link href="/" className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
               <Logo />
               autoswitch
             </Link>
