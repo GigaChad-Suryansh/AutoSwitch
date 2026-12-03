@@ -6,6 +6,7 @@ import { getAgent } from "@/lib/agents";
 import { importProjects, useHydrated, useProjects } from "@/lib/store";
 import { download } from "@/lib/handoff";
 import type { Project } from "@/lib/types";
+import { OpenFromGitHub } from "@/components/OpenFromGitHub";
 import { toast } from "@/components/Toaster";
 
 function ago(t: number) {
@@ -74,6 +75,7 @@ export default function Home() {
           </button>
           <input ref={fileRef} type="file" accept="application/json" hidden onChange={onImport} />
         </div>
+        <OpenFromGitHub />
       </section>
     );
   }
@@ -96,6 +98,8 @@ export default function Home() {
           <input ref={fileRef} type="file" accept="application/json" hidden onChange={onImport} />
         </div>
       </div>
+
+      <OpenFromGitHub />
 
       <ul className="mt-8 divide-y divide-line border-y border-line">
         {projects.map((p) => {

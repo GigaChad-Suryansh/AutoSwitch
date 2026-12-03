@@ -11,7 +11,7 @@ import {
   type CommitSummary,
   type RepoSummary,
 } from "@/lib/github-client";
-import { contentSig, isDirty, pullProject, pushProject, repoSeedFiles, ROADMAP_PATH } from "@/lib/sync";
+import { contentSig, isContentDirty, isDirty, pullProject, pushProject, repoSeedFiles, ROADMAP_PATH, syncKey } from "@/lib/sync";
 import { logEntry, updateProject } from "@/lib/store";
 import type { Project } from "@/lib/types";
 import { GitHubMark, openConnectDialog } from "./GitHubConnect";
@@ -42,7 +42,7 @@ export function RepoPanel({ project }: { project: Project }) {
     return (
       <Shell>
         <p className="text-muted">
-          Connect GitHub so autoswitch can keep HANDOFF.md and ROADMAP.md in your repo up to date, and commit AI replies for you.
+          Connect GitHub so autoswitch can keep HANDOFF.md, ROADMAP.md and your project history in your repo, and commit AI replies for you.
         </p>
         <button
           type="button"
@@ -140,7 +140,7 @@ function LinkRepo({ project }: { project: Project }) {
 
   return (
     <Shell>
-      <p className="text-muted">Link a repo so every AI reads the same HANDOFF.md, and replies get committed in one click.</p>
+      <p className="text-muted">Link a repo so every AI reads the same HANDOFF.md, and replies get committed in one click. The project&apos;s details and history are saved there too (in .autoswitch/), so anyone who can see the repo can read them.</p>
       <div role="tablist" className="mt-4 inline-flex gap-1 rounded-full border border-line p-1">
         {tab("create", "Create a new repo")}
         {tab("existing", "Use one of my repos")}
@@ -204,6 +204,8 @@ function Synced({ project }: { project: Project }) {
   latest.current = project;
   const busy = useRef(false);
   const dirty = isDirty(project);
+  // A conflict is over once nothing local is competing with GitHub's files.
+  const contentDirty = isContentDirty(project);
 
   const loadCommits = useCallback(() => {
     recentCommits(gh.repo).then(setCommits).catch(() => setCommits([]));
@@ -221,7 +223,7 @@ function Synced({ project }: { project: Project }) {
         else {
           setConflict(false);
           if (r.kind === "updated") toast(`Got the latest ${[r.handoff && "HANDOFF.md", r.roadmap && "ROADMAP.md"].filter(Boolean).join(" and ")} from GitHub`);
-          else if (!quiet) toast("Already up to date");
+          else if (!quiet) toast(r.kind === "unchanged" && r.record ? "Got the latest project history from GitHub" : "Already up to date");
         }
         setState("idle");
         loadCommits();
@@ -242,7 +244,8 @@ function Synced({ project }: { project: Project }) {
       setState("pushing");
       setError("");
       try {
-        await pushProject(latest.current);
+        // Auto pushes send only what changed; a click sends HANDOFF.md and ROADMAP.md too.
+        await pushProject(latest.current, { all: !quiet });
         setConflict(false);
         setState("idle");
         if (!quiet) toast("Pushed to GitHub");
@@ -272,9 +275,14 @@ function Synced({ project }: { project: Project }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gh.repo]);
 
-  // Push a moment after local changes, if auto-sync is on.
-  const sig = contentSig(project);
   useEffect(() => {
+    if (!contentDirty) setConflict(false);
+  }, [contentDirty]);
+
+  // Push a moment after local changes, if auto-sync is on.
+  const sig = syncKey(project);
+  useEffect(() => {
+    // During a conflict, hold back everything until you choose.
     if (!gh.autoSync || !dirty || conflict || state === "error") return;
     const t = setTimeout(() => push(true), 1500);
     return () => clearTimeout(t);

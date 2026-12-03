@@ -28,6 +28,12 @@ export type GitHubLink = {
   /** Blob shas of the files as of the last pull or push, to spot changes made on GitHub */
   handoffSha?: string;
   roadmapSha?: string;
+  /** Blob sha of .autoswitch/project.json as last seen */
+  metaSha?: string;
+  /** Fingerprint of the project record as it is on GitHub; differs when history isn't pushed yet */
+  metaSig?: string;
+  /** The id in the repo's record, when it differs from this browser's project id */
+  recordId?: string;
   /** Fingerprint of handoff + roadmap at the last sync; differs when there are unpushed changes */
   syncedSig?: string;
   lastSyncedAt?: number;

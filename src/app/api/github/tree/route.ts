@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { checkRepo, gh, GitHubError, withToken } from "@/lib/github-server";
 
-const SKIP = /(^|\/)(node_modules|\.git|\.next|dist|build|out|coverage|\.venv|__pycache__)(\/|$)/;
+const SKIP = /(^|\/)(node_modules|\.git|\.autoswitch|\.next|dist|build|out|coverage|\.venv|__pycache__)(\/|$)/;
 
 // The repo's file list, so the next AI knows the project's structure.
 export async function GET(req: NextRequest) {

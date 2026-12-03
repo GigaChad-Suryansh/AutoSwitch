@@ -39,7 +39,7 @@ function ProjectPage() {
     return (
       <div className="py-16 text-center">
         <h1 className="font-display text-3xl font-bold">This project isn&apos;t in this browser</h1>
-        <p className="mt-2 text-muted">Projects are saved per browser. Import a backup on the home page to bring it here.</p>
+        <p className="mt-2 text-muted">On the home page, open it from GitHub or import a backup to bring it here.</p>
         <Link href="/" className="mt-6 inline-block font-semibold text-baton hover:underline">
           Go to projects
         </Link>

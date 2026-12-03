@@ -83,6 +83,10 @@ export function deleteProject(id: string) {
   write(read().filter((p) => p.id !== id));
 }
 
+/** Non-hook read, for code that runs after an await. */
+export const readProject = (id: string) => read().find((p) => p.id === id);
+export const readProjects = () => read();
+
 export function importProjects(list: Project[]) {
   const existing = new Map(read().map((p) => [p.id, p]));
   list.forEach((p) => existing.set(p.id, p));
