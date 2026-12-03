@@ -5,10 +5,11 @@ import { AgentPicker } from "./AgentPicker";
 import { AgentSetup, useWorkMode } from "./AgentSetup";
 import { copyAndOpen, PromptBox } from "./CopyOpen";
 import { getAgent, AGENTS } from "@/lib/agents";
+import { chatFields, savedChat } from "@/lib/chats";
 import { parseFileBlocks } from "@/lib/fileblocks";
 import { commitFiles, repoTree, useGitHub } from "@/lib/github-client";
 import { mergeRoadmap } from "@/lib/handoff";
-import { handoffRequestPrompt, resumePrompt, type Tree } from "@/lib/prompts";
+import { handoffRequestPrompt, resumePrompt, RETURNING_NOTE, type Tree } from "@/lib/prompts";
 import { contentSig, HANDOFF_PATH, parseRoadmapMd, pullProject, ROADMAP_PATH } from "@/lib/sync";
 import { logEntry, uid, updateProject, useProject } from "@/lib/store";
 import type { Project } from "@/lib/types";
@@ -103,7 +104,7 @@ export function SwitchDialog({ project, open, onClose }: { project: Project; ope
           log,
           sessions: [
             ...p.sessions.map((s) => (s.endedAt ? s : { ...s, endedAt: now, endReason: reason })),
-            { id: uid(), agentId: next.id, startedAt: now },
+            { id: uid(), agentId: next.id, startedAt: now, ...chatFields(p.sessions, next) },
           ],
         };
         if (base.github) {
@@ -121,7 +122,8 @@ export function SwitchDialog({ project, open, onClose }: { project: Project; ope
         return base;
       });
 
-      setReady({ prompt: resumePrompt(updated, next, nextMode, current, tree), agentId: next.id });
+      const returning = savedChat(updated.sessions, next) ? RETURNING_NOTE : "";
+      setReady({ prompt: returning + resumePrompt(updated, next, nextMode, current, tree), agentId: next.id });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -159,7 +161,7 @@ export function SwitchDialog({ project, open, onClose }: { project: Project; ope
               type="button"
               onClick={async () => {
                 const a = getAgent(ready.agentId);
-                await copyAndOpen(ready.prompt, a.url, a.name);
+                await copyAndOpen(ready.prompt, savedChat(fresh.sessions, a) ?? a.url, a.name);
                 onClose();
               }}
               className="mt-5 rounded-full bg-baton px-6 py-3 font-semibold text-baton-ink hover:opacity-90"

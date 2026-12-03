@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { AGENTS, getAgent, openUrl, PREFILL_MAX, workMode, type Agent } from "@/lib/agents";
 import { repoActivity, useGitHub, type Activity } from "@/lib/github-client";
-import { autoResumePrompt } from "@/lib/prompts";
+import { chatFields, savedChat } from "@/lib/chats";
+import { autoResumePrompt, RETURNING_NOTE } from "@/lib/prompts";
 import { logEntry, uid, updateProject, useConnectedAgents } from "@/lib/store";
 import type { Project } from "@/lib/types";
 import { AgentPicker } from "./AgentPicker";
 import { AgentSetup } from "./AgentSetup";
+import { ChatLink } from "./ChatLink";
+import { CommitReply } from "./CommitReply";
 import { toast } from "./Toaster";
 
 // Cache of "what happened in the repo since the current AI started", per project,
@@ -23,10 +26,10 @@ function useActivity(project: Project, enabled: boolean) {
   const [error, setError] = useState("");
   const repo = project.github?.repo;
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (force = false) => {
     if (!enabled || !repo) return;
     const cached = cache.get(key);
-    if (cached && Date.now() - cached.checkedAt < 2000) return; // just checked
+    if (!force && cached && Date.now() - cached.checkedAt < 2000) return; // just checked
     setLoading(true);
     try {
       const a = await repoActivity(repo, since);
@@ -43,7 +46,9 @@ function useActivity(project: Project, enabled: boolean) {
   useEffect(() => {
     setActivity(cache.get(key));
     refresh();
-    const onFocus = () => document.visibilityState === "visible" && refresh();
+    const onFocus = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     const t = setInterval(onFocus, 45_000);
@@ -86,19 +91,31 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
   const live = project.sessions.find((s) => !s.endedAt);
   const current = live ? getAgent(live.agentId) : undefined;
   const choices = AGENTS.filter((a) => a.id !== current?.id);
+  // The AI picked while the current one's work wasn't on GitHub yet.
+  const [heldId, setHeldId] = useState<string>();
+  const nothingLanded = linked && !!current && activity?.totalCommits === 0;
+
+  function pick(next: Agent) {
+    if (nothingLanded && heldId !== next.id) setHeldId(next.id);
+    else switchTo(next);
+  }
 
   async function switchTo(next: Agent) {
+    setHeldId(undefined);
+    const chat = savedChat(project.sessions, next);
     const mode = workMode(next, connectedAgents.includes(next.id), !!project.github);
-    const prompt = autoResumePrompt(
+    let prompt = autoResumePrompt(
       project,
       next,
       mode,
       current,
       activity,
       activity?.tree,
-      next.prefill ? PREFILL_MAX : undefined,
+      next.prefill && !chat ? PREFILL_MAX : undefined,
     );
-    const { url, prefilled } = openUrl(next, prompt);
+    if (chat) prompt = RETURNING_NOTE + prompt;
+    // A ?q= link would start a new conversation, so an earlier chat is opened as is and you paste.
+    const { url, prefilled } = chat ? { url: chat, prefilled: false } : openUrl(next, prompt);
 
     // Copy first (the clipboard refuses writes once the new tab takes focus), then open.
     let copied = true;
@@ -128,7 +145,7 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
         log,
         sessions: [
           ...p.sessions.map((s) => (s.endedAt ? s : { ...s, endedAt: now, endReason: "Limit reached" })),
-          { id: uid(), agentId: next.id, startedAt: now },
+          { id: uid(), agentId: next.id, startedAt: now, ...chatFields(p.sessions, next) },
         ],
       };
     });
@@ -175,13 +192,13 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {choices.map((a) => {
           const mode = workMode(a, connectedAgents.includes(a.id), !!project.github);
-          const hint = a.prefill ? "Opens with the prompt" : "Opens, you paste";
+          const hint = savedChat(project.sessions, a) ? "Back to your chat, paste" : a.prefill ? "Opens with the prompt" : "Opens, you paste";
           const title = mode === "paste" && a.github.read ? `Connect GitHub in ${a.name} for a shorter prompt` : undefined;
           return (
             <button
               key={a.id}
               type="button"
-              onClick={() => switchTo(a)}
+              onClick={() => pick(a)}
               title={title}
               className="group flex items-center gap-2.5 rounded-xl border border-line bg-paper px-3 py-3 text-left hover:border-baton hover:bg-surface"
             >
@@ -194,6 +211,39 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
           );
         })}
       </div>
+
+      {heldId && nothingLanded && (
+        <div role="alert" className="mt-4 rounded-2xl border border-lane bg-lane-soft p-4">
+          <p className="font-semibold">
+            Nothing from {current!.name} has reached GitHub, so {getAgent(heldId).name} won&apos;t see its latest work.
+          </p>
+          <p className="mt-1 text-sm text-muted">
+            {workMode(current!, connectedAgents.includes(current!.id), true) === "push"
+              ? `Ask ${current!.name} to push, or paste its reply below.`
+              : `${current!.name} can't push from here. Paste its reply with the changed files below.`}{" "}
+            No messages left? Copy its earlier replies that contain files.
+          </p>
+          <CommitReply project={project} agentName={current!.name} compact onCommitted={() => refresh(true)} />
+          <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold">
+            <button type="button" onClick={() => switchTo(getAgent(heldId))} className="text-danger hover:underline">
+              Switch to {getAgent(heldId).name} without it
+            </button>
+            <button type="button" onClick={() => refresh(true)} className="text-baton hover:underline">
+              Check GitHub again
+            </button>
+            <button type="button" onClick={() => setHeldId(undefined)} className="text-muted hover:text-ink">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      {heldId && !nothingLanded && activity && (
+        <p role="status" className="mt-4 text-sm font-semibold">
+          {current?.name}&apos;s work is on GitHub. Click {getAgent(heldId).name} to switch.
+        </p>
+      )}
+
+      {current && live && <ChatLink key={live.id} project={project} agent={current} sessionId={live.id} />}
 
       <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm">
         <button type="button" onClick={() => setSetupOpen((o) => !o)} aria-expanded={setupOpen} className="font-semibold text-muted hover:text-ink">

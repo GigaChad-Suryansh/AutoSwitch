@@ -24,6 +24,12 @@ const byTime = (a: number, b: number, x: string, y: string) => a - b || (x < y ?
 
 /** Of two copies of one session, the one that ended first wins (an ended copy beats a live one). */
 function mergeSession(a: Session, b: Session): Session {
+  const newer = (a.chatUrlAt ?? 0) - (b.chatUrlAt ?? 0) || (a.chatUrl ?? "").localeCompare(b.chatUrl ?? "");
+  const { chatUrl, chatUrlAt } = newer >= 0 ? a : b;
+  return { ...mergeEnd(a, b), chatUrl, chatUrlAt };
+}
+
+function mergeEnd(a: Session, b: Session): Session {
   if (a.endedAt === undefined) return b;
   if (b.endedAt === undefined) return a;
   if (a.endedAt !== b.endedAt) return a.endedAt < b.endedAt ? a : b;
@@ -76,7 +82,7 @@ export function serializeRecord(r: ProjectRecord): string {
     goal: r.goal,
     stack: r.stack,
     createdAt: r.createdAt,
-    sessions: r.sessions.map(({ id, agentId, startedAt, endedAt, endReason }) => ({ id, agentId, startedAt, endedAt, endReason })),
+    sessions: r.sessions.map(({ id, agentId, startedAt, endedAt, endReason, chatUrl, chatUrlAt }) => ({ id, agentId, startedAt, endedAt, endReason, chatUrl, chatUrlAt })),
     log: r.log.map(({ id, at, text, kind }) => ({ id, at, text, kind })),
   };
   return JSON.stringify(out, null, 2) + "\n";
@@ -108,6 +114,8 @@ export function parseRecord(text: string): ProjectRecord | null {
       startedAt: s.startedAt,
       endedAt: isTime(s.endedAt) ? s.endedAt : undefined,
       endReason: str(s.endReason) || undefined,
+      chatUrl: str(s.chatUrl).startsWith("https://") ? str(s.chatUrl) : undefined,
+      chatUrlAt: isTime(s.chatUrlAt) ? s.chatUrlAt : undefined,
     });
   }
   const log: LogEntry[] = [];

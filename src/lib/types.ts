@@ -5,6 +5,10 @@ export type Session = {
   endedAt?: number;
   /** Why this session ended, e.g. "Limit reached" */
   endReason?: string;
+  /** Link to the chat on the AI's website, so you can go back to it */
+  chatUrl?: string;
+  /** When the link was last set or removed; the newest change wins when devices merge */
+  chatUrlAt?: number;
 };
 
 export type RoadmapItem = {

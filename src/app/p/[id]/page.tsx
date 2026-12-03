@@ -12,6 +12,7 @@ import { CommitReply } from "@/components/CommitReply";
 import { RepoPanel } from "@/components/RepoPanel";
 import { toast } from "@/components/Toaster";
 import { getAgent, type Agent } from "@/lib/agents";
+import { savedChat } from "@/lib/chats";
 import { download, handoffSummary, mergeRoadmap, roadmapMarkdown } from "@/lib/handoff";
 import { kickoffPrompt, resumePrompt } from "@/lib/prompts";
 import { deleteProject, logEntry, uid, updateProject, useHydrated, useProject } from "@/lib/store";
@@ -113,7 +114,7 @@ function ReopenLink({ project, agent }: { project: Project; agent: Agent }) {
   return (
     <p className="mt-3 text-sm text-muted">
       {agent.name} tab closed?{" "}
-      <button type="button" onClick={() => copyAndOpen(prompt(), agent.url, agent.name)} className="font-semibold text-baton hover:underline">
+      <button type="button" onClick={() => copyAndOpen(prompt(), savedChat(project.sessions, agent) ?? agent.url, agent.name)} className="font-semibold text-baton hover:underline">
         Reopen {agent.name} with the prompt
       </button>
     </p>

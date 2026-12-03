@@ -14,7 +14,18 @@ import { toast } from "./Toaster";
  * Paste an AI's reply → autoswitch finds the FILE blocks and commits them in one go.
  * HANDOFF.md / ROADMAP.md in the reply also update this page.
  */
-export function CommitReply({ project, agentName }: { project: Project; agentName?: string }) {
+export function CommitReply({
+  project,
+  agentName,
+  compact,
+  onCommitted,
+}: {
+  project: Project;
+  agentName?: string;
+  /** Without the section heading, for use inside another panel */
+  compact?: boolean;
+  onCommitted?: () => void;
+}) {
   const { user } = useGitHub();
   const [reply, setReply] = useState("");
   const [skip, setSkip] = useState<Set<string>>(new Set());
@@ -67,6 +78,7 @@ export function CommitReply({ project, agentName }: { project: Project; agentNam
       setReply("");
       setMessage("");
       setSkip(new Set());
+      onCommitted?.();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -75,14 +87,16 @@ export function CommitReply({ project, agentName }: { project: Project; agentNam
   }
 
   return (
-    <section aria-labelledby="commit-reply" className="mt-16">
-      <h2 id="commit-reply" className="font-display text-2xl font-bold">
-        Commit AI reply
-      </h2>
-      <p className="mt-1 max-w-2xl text-muted">
-        Copy {agentName ? `${agentName}'s` : "the AI's"} whole reply and paste it here. Every FILE block in it gets committed to the
-        repo together.
-      </p>
+    <section aria-label="Commit AI reply" className={compact ? "" : "mt-16"}>
+      {!compact && (
+        <>
+          <h2 className="font-display text-2xl font-bold">Commit AI reply</h2>
+          <p className="mt-1 max-w-2xl text-muted">
+            Copy {agentName ? `${agentName}'s` : "the AI's"} whole reply and paste it here. Every FILE block in it gets committed to
+            the repo together.
+          </p>
+        </>
+      )}
       <textarea
         value={reply}
         onChange={(e) => {
@@ -90,7 +104,7 @@ export function CommitReply({ project, agentName }: { project: Project; agentNam
           setSkip(new Set());
         }}
         placeholder={"FILE: src/app.tsx\n````\n…\n````"}
-        aria-label="AI reply"
+        aria-label={compact ? "Last AI reply" : "AI reply"}
         className="mt-4 min-h-36 w-full rounded-xl border border-line bg-surface p-3 font-mono text-xs focus:border-baton focus:outline-none"
       />
 

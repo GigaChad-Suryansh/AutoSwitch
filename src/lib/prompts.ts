@@ -186,6 +186,10 @@ ${lines.join("\n")}${more > 0 ? `\n- …and ${more} more in the repo history` : 
 ${a.handoffUpdated ? "HANDOFF.md was updated in these commits, so it's current." : `HANDOFF.md was NOT updated after this work. Check these commits, then update HANDOFF.md and ROADMAP.md first.`}\n`;
 }
 
+/** Goes on top of the prompt when you return to a chat that AI already worked in. */
+export const RETURNING_NOTE =
+  "You worked on this project earlier in this chat. Other work has happened since, so don't rely on what you remember: read the current state again.\n\n";
+
 /**
  * The prompt for the next AI, written by autoswitch from what's in GitHub.
  * When `maxLength` is set (for links that carry the prompt), it trims detail until it fits.

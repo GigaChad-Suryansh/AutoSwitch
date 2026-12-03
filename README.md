@@ -21,6 +21,8 @@ When your free plan's limit runs out mid-project, autoswitch gets the handoff fr
 
 Project details and history (sessions and log) are saved in `.autoswitch/project.json` in the repo. On another device, connect GitHub and use **Open a project from GitHub**. History from different devices is merged, never replaced. In a public repo, this history (including your notes) is public.
 
+If nothing from the current AI has reached GitHub when you switch, autoswitch stops and lets you paste its reply first. To go back to an earlier conversation, save that AI's chat link on the project page; switching back reopens it with a fresh prompt to paste.
+
 `HANDOFF.md` and `ROADMAP.md` are synced both ways: autoswitch pulls when you open the project or return to the tab, and pushes a moment after you change something. If both sides changed, it asks which version to keep.
 
 autoswitch never logs in to or types into the AI websites for you. You paste the prompts yourself, so it works with free plans and stays within each site's terms.
