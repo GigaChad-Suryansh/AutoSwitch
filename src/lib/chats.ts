@@ -1,4 +1,5 @@
 import type { Agent } from "./agents";
+import { shownSessions } from "./sessions";
 import type { Session } from "./types";
 
 // Going back to an AI you've used before. autoswitch can't see other tabs,
@@ -21,7 +22,7 @@ export function chatLink(agent: Agent, input: string): string | null {
 
 /** The most recent chat link saved for this AI on this project. */
 export function savedChat(sessions: Session[], agent: Agent): string | undefined {
-  const latest = sessions
+  const latest = shownSessions(sessions)
     .filter((s) => s.agentId === agent.id && s.chatUrlAt)
     .sort((a, b) => b.chatUrlAt! - a.chatUrlAt!)[0];
   return (latest?.chatUrl && chatLink(agent, latest.chatUrl)) || undefined;

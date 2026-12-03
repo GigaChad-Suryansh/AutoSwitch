@@ -23,6 +23,8 @@ Project details and history (sessions and log) are saved in `.autoswitch/project
 
 If nothing from the current AI has reached GitHub when you switch, autoswitch stops and lets you paste its reply first. To go back to an earlier conversation, save that AI's chat link on the project page; switching back reopens it with a fresh prompt to paste.
 
+Clicked the wrong AI? **Undo switch** removes that session and carries on with the one before (commits stay in the repo). **Pause timer** stops counting time; if you stopped a while ago, you can pause as of the last activity.
+
 `HANDOFF.md` and `ROADMAP.md` are synced both ways: autoswitch pulls when you open the project or return to the tab, and pushes a moment after you change something. If both sides changed, it asks which version to keep.
 
 autoswitch never logs in to or types into the AI websites for you. You paste the prompts yourself, so it works with free plans and stays within each site's terms.

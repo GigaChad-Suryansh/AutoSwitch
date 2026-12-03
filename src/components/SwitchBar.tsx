@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AGENTS, getAgent, openUrl, PREFILL_MAX, workMode, type Agent } from "@/lib/agents";
 import { repoActivity, useGitHub, type Activity } from "@/lib/github-client";
+import { shownSessions } from "@/lib/sessions";
 import { chatFields, savedChat } from "@/lib/chats";
 import { autoResumePrompt, RETURNING_NOTE } from "@/lib/prompts";
 import { logEntry, uid, updateProject, useConnectedAgents } from "@/lib/store";
@@ -11,6 +12,7 @@ import { AgentPicker } from "./AgentPicker";
 import { AgentSetup } from "./AgentSetup";
 import { ChatLink } from "./ChatLink";
 import { CommitReply } from "./CommitReply";
+import { SessionControls } from "./SessionControls";
 import { toast } from "./Toaster";
 
 // Cache of "what happened in the repo since the current AI started", per project,
@@ -19,7 +21,7 @@ const cache = new Map<string, Activity>();
 
 function useActivity(project: Project, enabled: boolean) {
   const live = project.sessions.find((s) => !s.endedAt);
-  const since = live?.startedAt ?? project.sessions.at(-1)?.startedAt ?? project.createdAt;
+  const since = live?.startedAt ?? shownSessions(project.sessions).at(-1)?.startedAt ?? project.createdAt;
   const key = `${project.id}:${since}`;
   const [activity, setActivity] = useState<Activity | undefined>(() => cache.get(key));
   const [loading, setLoading] = useState(false);
@@ -178,93 +180,96 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
   }
 
   return (
-    <section aria-labelledby="switch" className="mt-8 rounded-3xl border border-line bg-surface p-5 sm:p-6" onPointerEnter={() => refresh()}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="switch" className="font-display text-xl font-bold">
-          {current ? "Switch to" : "Resume with"}
-        </h2>
-        <p className="text-sm text-muted" aria-live="polite">
-          {loading && activity ? "Updating… " : ""}
-          {status}
-        </p>
-      </div>
-
-      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {choices.map((a) => {
-          const mode = workMode(a, connectedAgents.includes(a.id), !!project.github);
-          const hint = savedChat(project.sessions, a) ? "Back to your chat, paste" : a.prefill ? "Opens with the prompt" : "Opens, you paste";
-          const title = mode === "paste" && a.github.read ? `Connect GitHub in ${a.name} for a shorter prompt` : undefined;
-          return (
-            <button
-              key={a.id}
-              type="button"
-              onClick={() => pick(a)}
-              title={title}
-              className="group flex items-center gap-2.5 rounded-xl border border-line bg-paper px-3 py-3 text-left hover:border-baton hover:bg-surface"
-            >
-              <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: a.color }} />
-              <span className="min-w-0">
-                <span className="block font-semibold leading-tight group-hover:text-baton">{a.name}</span>
-                <span className="block text-xs text-muted">{hint}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {heldId && nothingLanded && (
-        <div role="alert" className="mt-4 rounded-2xl border border-lane bg-lane-soft p-4">
-          <p className="font-semibold">
-            Nothing from {current!.name} has reached GitHub, so {getAgent(heldId).name} won&apos;t see its latest work.
+    <>
+      <SessionControls project={project} commitDates={!linked ? [] : activity?.commits.map((c) => c.date)} />
+      <section aria-labelledby="switch" className="mt-8 rounded-3xl border border-line bg-surface p-5 sm:p-6" onPointerEnter={() => refresh()}>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 id="switch" className="font-display text-xl font-bold">
+            {current ? "Switch to" : "Resume with"}
+          </h2>
+          <p className="text-sm text-muted" aria-live="polite">
+            {loading && activity ? "Updating… " : ""}
+            {status}
           </p>
-          <p className="mt-1 text-sm text-muted">
-            {workMode(current!, connectedAgents.includes(current!.id), true) === "push"
-              ? `Ask ${current!.name} to push, or paste its reply below.`
-              : `${current!.name} can't push from here. Paste its reply with the changed files below.`}{" "}
-            No messages left? Copy its earlier replies that contain files.
-          </p>
-          <CommitReply project={project} agentName={current!.name} compact onCommitted={() => refresh(true)} />
-          <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold">
-            <button type="button" onClick={() => switchTo(getAgent(heldId))} className="text-danger hover:underline">
-              Switch to {getAgent(heldId).name} without it
-            </button>
-            <button type="button" onClick={() => refresh(true)} className="text-baton hover:underline">
-              Check GitHub again
-            </button>
-            <button type="button" onClick={() => setHeldId(undefined)} className="text-muted hover:text-ink">
-              Cancel
-            </button>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {choices.map((a) => {
+            const mode = workMode(a, connectedAgents.includes(a.id), !!project.github);
+            const hint = savedChat(project.sessions, a) ? "Back to your chat, paste" : a.prefill ? "Opens with the prompt" : "Opens, you paste";
+            const title = mode === "paste" && a.github.read ? `Connect GitHub in ${a.name} for a shorter prompt` : undefined;
+            return (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => pick(a)}
+                title={title}
+                className="group flex items-center gap-2.5 rounded-xl border border-line bg-paper px-3 py-3 text-left hover:border-baton hover:bg-surface"
+              >
+                <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: a.color }} />
+                <span className="min-w-0">
+                  <span className="block font-semibold leading-tight group-hover:text-baton">{a.name}</span>
+                  <span className="block text-xs text-muted">{hint}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {heldId && nothingLanded && (
+          <div role="alert" className="mt-4 rounded-2xl border border-lane bg-lane-soft p-4">
+            <p className="font-semibold">
+              Nothing from {current!.name} has reached GitHub, so {getAgent(heldId).name} won&apos;t see its latest work.
+            </p>
+            <p className="mt-1 text-sm text-muted">
+              {workMode(current!, connectedAgents.includes(current!.id), true) === "push"
+                ? `Ask ${current!.name} to push, or paste its reply below.`
+                : `${current!.name} can't push from here. Paste its reply with the changed files below.`}{" "}
+              No messages left? Copy its earlier replies that contain files.
+            </p>
+            <CommitReply project={project} agentName={current!.name} compact onCommitted={() => refresh(true)} />
+            <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold">
+              <button type="button" onClick={() => switchTo(getAgent(heldId))} className="text-danger hover:underline">
+                Switch to {getAgent(heldId).name} without it
+              </button>
+              <button type="button" onClick={() => refresh(true)} className="text-baton hover:underline">
+                Check GitHub again
+              </button>
+              <button type="button" onClick={() => setHeldId(undefined)} className="text-muted hover:text-ink">
+                Cancel
+              </button>
+            </div>
           </div>
-        </div>
-      )}
-      {heldId && !nothingLanded && activity && (
-        <p role="status" className="mt-4 text-sm font-semibold">
-          {current?.name}&apos;s work is on GitHub. Click {getAgent(heldId).name} to switch.
-        </p>
-      )}
-
-      {current && live && <ChatLink key={live.id} project={project} agent={current} sessionId={live.id} />}
-
-      <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        <button type="button" onClick={() => setSetupOpen((o) => !o)} aria-expanded={setupOpen} className="font-semibold text-muted hover:text-ink">
-          Connect GitHub inside an AI
-        </button>
-        {current && (
-          <button type="button" onClick={onAdvanced} className="font-semibold text-muted hover:text-ink">
-            Ask {current.name} for a handoff first
-          </button>
         )}
-      </div>
-
-      {setupOpen && (
-        <div className="mt-4 border-t border-line pt-4">
-          <p className="mb-3 text-sm text-muted">
-            AIs connected to GitHub get a short prompt and read the project straight from your repo.
+        {heldId && !nothingLanded && activity && (
+          <p role="status" className="mt-4 text-sm font-semibold">
+            {current?.name}&apos;s work is on GitHub. Click {getAgent(heldId).name} to switch.
           </p>
-          <AgentPicker value={setupAgent} onChange={setSetupAgent} />
-          <AgentSetup agent={getAgent(setupAgent)} hasRepo={!!project.github} />
+        )}
+
+        {current && live && <ChatLink key={live.id} project={project} agent={current} sessionId={live.id} />}
+
+        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <button type="button" onClick={() => setSetupOpen((o) => !o)} aria-expanded={setupOpen} className="font-semibold text-muted hover:text-ink">
+            Connect GitHub inside an AI
+          </button>
+          {current && (
+            <button type="button" onClick={onAdvanced} className="font-semibold text-muted hover:text-ink">
+              Ask {current.name} for a handoff first
+            </button>
+          )}
         </div>
-      )}
-    </section>
+
+        {setupOpen && (
+          <div className="mt-4 border-t border-line pt-4">
+            <p className="mb-3 text-sm text-muted">
+              AIs connected to GitHub get a short prompt and read the project straight from your repo.
+            </p>
+            <AgentPicker value={setupAgent} onChange={setSetupAgent} />
+            <AgentSetup agent={getAgent(setupAgent)} hasRepo={!!project.github} />
+          </div>
+        )}
+      </section>
+    </>
   );
 }

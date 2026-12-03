@@ -13,6 +13,7 @@ import { RepoPanel } from "@/components/RepoPanel";
 import { toast } from "@/components/Toaster";
 import { getAgent, type Agent } from "@/lib/agents";
 import { savedChat } from "@/lib/chats";
+import { shownSessions } from "@/lib/sessions";
 import { download, handoffSummary, mergeRoadmap, roadmapMarkdown } from "@/lib/handoff";
 import { kickoffPrompt, resumePrompt } from "@/lib/prompts";
 import { deleteProject, logEntry, uid, updateProject, useHydrated, useProject } from "@/lib/store";
@@ -68,7 +69,7 @@ function ProjectPage() {
         </div>
       </header>
 
-      {started && agent && project.sessions.length === 1 && <StartedBanner project={project} agent={agent} opened={opened} />}
+      {started && agent && shownSessions(project.sessions).length === 1 && <StartedBanner project={project} agent={agent} opened={opened} />}
 
       <section className="mt-10" aria-labelledby="relay">
         <h2 id="relay" className="sr-only">
@@ -101,7 +102,7 @@ function ProjectPage() {
 /** Kickoff prompt for a fresh project, resume prompt once it has history. */
 function usePromptFor(project: Project, agent: Agent) {
   const mode = useWorkMode(agent, !!project.github);
-  const fresh = project.sessions.length === 1 && !project.handoff;
+  const fresh = shownSessions(project.sessions).length === 1 && !project.handoff;
   return {
     mode,
     fresh,

@@ -9,6 +9,10 @@ export type Session = {
   chatUrl?: string;
   /** When the link was last set or removed; the newest change wins when devices merge */
   chatUrlAt?: number;
+  /** An undone switch. Kept (hidden) so another device can't bring it back. */
+  removed?: boolean;
+  /** When you last paused, undid or reopened this session; the newest edit wins when devices merge */
+  editedAt?: number;
 };
 
 export type RoadmapItem = {

@@ -30,6 +30,8 @@ function mergeSession(a: Session, b: Session): Session {
 }
 
 function mergeEnd(a: Session, b: Session): Session {
+  const edit = (a.editedAt ?? 0) - (b.editedAt ?? 0);
+  if (edit) return edit > 0 ? a : b;
   if (a.endedAt === undefined) return b;
   if (b.endedAt === undefined) return a;
   if (a.endedAt !== b.endedAt) return a.endedAt < b.endedAt ? a : b;
@@ -51,12 +53,14 @@ export function mergeHistory(a: History, b: History): History {
   const log = new Map<string, LogEntry>();
   for (const l of [...a.log, ...b.log]) if (!log.has(l.id)) log.set(l.id, l);
 
+  const kept = sorted.filter((s) => !s.removed);
   return {
-    sessions: sorted.map((s, i) =>
-      s.endedAt === undefined && i < sorted.length - 1
-        ? { ...s, endedAt: sorted[i + 1].startedAt, endReason: "Switched on another device" }
-        : s,
-    ),
+    sessions: sorted.map((s) => {
+      const next = kept[kept.indexOf(s) + 1];
+      return s.endedAt === undefined && !s.removed && next
+        ? { ...s, endedAt: next.startedAt, endReason: "Switched on another device" }
+        : s;
+    }),
     log: [...log.values()].sort((x, y) => byTime(x.at, y.at, x.id, y.id)),
   };
 }
@@ -82,7 +86,17 @@ export function serializeRecord(r: ProjectRecord): string {
     goal: r.goal,
     stack: r.stack,
     createdAt: r.createdAt,
-    sessions: r.sessions.map(({ id, agentId, startedAt, endedAt, endReason, chatUrl, chatUrlAt }) => ({ id, agentId, startedAt, endedAt, endReason, chatUrl, chatUrlAt })),
+    sessions: r.sessions.map(({ id, agentId, startedAt, endedAt, endReason, chatUrl, chatUrlAt, removed, editedAt }) => ({
+      id,
+      agentId,
+      startedAt,
+      endedAt,
+      endReason,
+      chatUrl,
+      chatUrlAt,
+      removed,
+      editedAt,
+    })),
     log: r.log.map(({ id, at, text, kind }) => ({ id, at, text, kind })),
   };
   return JSON.stringify(out, null, 2) + "\n";
@@ -116,6 +130,8 @@ export function parseRecord(text: string): ProjectRecord | null {
       endReason: str(s.endReason) || undefined,
       chatUrl: str(s.chatUrl).startsWith("https://") ? str(s.chatUrl) : undefined,
       chatUrlAt: isTime(s.chatUrlAt) ? s.chatUrlAt : undefined,
+      removed: s.removed === true ? true : undefined,
+      editedAt: isTime(s.editedAt) ? s.editedAt : undefined,
     });
   }
   const log: LogEntry[] = [];
