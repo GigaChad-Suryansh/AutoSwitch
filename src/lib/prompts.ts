@@ -29,6 +29,9 @@ One paragraph: what we're building, tech stack, key constraints.
 ## Key files
 - path/to/file: what it does`;
 
+const VERIFY_RULE =
+  "- HANDOFF.md can be wrong or out of date. Check it against the actual code first, and tell me about any mismatch.";
+
 const FILE_FORMAT = `Give every file you create or change as a FILE block, with its full contents (never "rest unchanged"):
 
 FILE: path/to/file.ext
@@ -124,6 +127,7 @@ export function resumePrompt(p: Project, next: Agent, mode: WorkMode, from?: Age
   const repo = repoUrl(p) || "the repo";
   const intro = `You are ${next.name}, taking over a project${from ? ` from ${from.name}` : ""} because its usage limit ran out.`;
   const rules = `Rules:
+${VERIFY_RULE}
 - Don't redo finished work, and don't change anything under "Decisions made" in HANDOFF.md.
 - Work in small steps.
 ${workRules(mode, repo)}`;
@@ -202,10 +206,13 @@ export function autoResumePrompt(
   activity: ActivitySummary | undefined,
   tree: Tree | undefined,
   maxLength?: number,
+  /** Problems autoswitch found in HANDOFF.md */
+  warnings: string[] = [],
 ) {
+  const noticed = warnings.length ? `\nautoswitch noticed:\n${warnings.map((w) => `- ${w}`).join("\n")}\n` : "";
   if (mode === "paste") {
     // No GitHub access: everything has to be in the prompt (too long for a link anyway).
-    let base = resumePrompt(p, next, mode, from, tree).replace("\nRules:", `${activityBlock(activity, from, 8, true)}\nRules:`);
+    let base = resumePrompt(p, next, mode, from, tree).replace("\nRules:", `${activityBlock(activity, from, 8, true)}${noticed}\nRules:`);
     if (activity) {
       // autoswitch already listed what happened, so drop the manual-paste placeholders.
       base = base
@@ -227,8 +234,9 @@ Repo: ${repo}${goal ? `\nGoal: ${goal}` : ""}${p.stack ? `\nStack: ${p.stack}` :
 Read HANDOFF.md and ROADMAP.md in the repo first, then the files under "Key files".${
       next.id === "gemini" ? " Re-import the repo if you imported it before, so you see the latest commits." : ""
     }
-${activityBlock(activity, from, n, withFiles)}
+${activityBlock(activity, from, n, withFiles)}${n >= 4 ? noticed : ""}
 Rules:
+${VERIFY_RULE}
 - Don't redo finished work or change "Decisions made" in HANDOFF.md.
 - Work in small steps.
 ${workRules(mode, repo).replace("(where the project stands, format below)", "(where the project stands; keep its existing sections)")}

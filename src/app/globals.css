@@ -20,6 +20,7 @@
   --lane: #f2a900;
   --lane-soft: #fff4dc;
   --danger: #c4161c;
+  --add: #146c2e;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.05);
 }
 
@@ -40,6 +41,7 @@
     --lane: #ffb824;
     --lane-soft: #33280f;
     --danger: #ff6961;
+    --add: #4cd964;
     --shadow: none;
   }
 }
@@ -59,6 +61,7 @@
   --lane: #ffb824;
   --lane-soft: #33280f;
   --danger: #ff6961;
+  --add: #4cd964;
   --shadow: none;
 }
 
@@ -87,6 +90,7 @@
   --color-lane: var(--lane);
   --color-lane-soft: var(--lane-soft);
   --color-danger: var(--danger);
+  --color-add: var(--add);
   /* San Francisco on Apple devices; Inter, its closest free match, everywhere else. */
   --font-sans: -apple-system, BlinkMacSystemFont, "Inter Variable", system-ui, sans-serif;
   --font-display: -apple-system, BlinkMacSystemFont, "Inter Variable", system-ui, sans-serif;

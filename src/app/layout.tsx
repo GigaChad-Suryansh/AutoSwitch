@@ -39,6 +39,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           </div>
         </header>
         <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">{children}</main>
+        <footer className="mx-auto max-w-5xl px-4 pb-8 text-sm text-muted sm:px-6">
+          <Link href="/privacy" className="font-medium hover:text-ink">
+            Privacy and security
+          </Link>
+        </footer>
         <Toaster />
       </body>
     </html>

@@ -169,6 +169,14 @@ function ConnectDialog() {
           latest state.
         </p>
 
+        <p className="mt-3 text-sm text-muted">
+          This gives access to your repositories.{" "}
+          <a href="/privacy" target="_blank" className="font-semibold text-baton hover:underline">
+            See what is stored and how to limit access
+          </a>
+          .
+        </p>
+
         {oauthEnabled ? (
           <>
             <a

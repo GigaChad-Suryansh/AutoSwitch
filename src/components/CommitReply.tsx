@@ -8,6 +8,7 @@ import { mergeRoadmap } from "@/lib/handoff";
 import { logEntry, updateProject } from "@/lib/store";
 import type { Project } from "@/lib/types";
 import { openConnectDialog } from "./GitHubConnect";
+import { CommitReview, useCommitReview } from "./CommitReview";
 import { toast } from "./Toaster";
 
 /**
@@ -36,7 +37,8 @@ export function CommitReply({
   const parsed = useMemo(() => parseFileBlocks(reply), [reply]);
   const chosen = parsed.files.filter((f) => !skip.has(f.path));
   const linked = !!project.github;
-  const canCommit = linked && !!user && chosen.length > 0 && !busy;
+  const review = useCommitReview(user ? project.github?.repo : undefined, chosen);
+  const canCommit = linked && !!user && chosen.length > 0 && !busy && review.ok;
 
   function applyMemoryFiles(files: { path: string; content: string }[], shas: Record<string, string> = {}) {
     const h = files.find((f) => f.path === HANDOFF_PATH);
@@ -71,7 +73,7 @@ export function CommitReply({
     setError("");
     const msg = message.trim() || `${agentName ?? "AI"}: update ${chosen.length === 1 ? chosen[0].path : `${chosen.length} files`}`;
     try {
-      const res = await commitFiles(project.github.repo, chosen, msg);
+      const res = await commitFiles(project.github.repo, chosen, msg, review.expect);
       applyMemoryFiles(chosen, res.shas);
       updateProject(project.id, (p) => ({ ...p, log: [...p.log, logEntry(`Committed ${chosen.length} file${chosen.length === 1 ? "" : "s"}: ${msg}`, "note")] }));
       toast(`Committed ${chosen.length} file${chosen.length === 1 ? "" : "s"} to GitHub`);
@@ -81,6 +83,7 @@ export function CommitReply({
       onCommitted?.();
     } catch (e) {
       setError((e as Error).message);
+      review.reload();
     } finally {
       setBusy(false);
     }
@@ -144,6 +147,7 @@ export function CommitReply({
               </li>
             ))}
           </ul>
+          <CommitReview review={review} />
           <input
             value={message}
             onChange={(e) => setMessage(e.target.value)}

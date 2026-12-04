@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { oauthEnabled, WEB } from "@/lib/github-server";
+import { safeReturnPath } from "@/lib/security";
 
 // Step 1 of "Sign in with GitHub": send the user to GitHub's consent screen.
 export async function GET(req: NextRequest) {
@@ -7,8 +8,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "GitHub sign-in isn't set up on this server. Use a token instead." }, { status: 501 });
   }
   const state = crypto.randomUUID();
-  const back = req.nextUrl.searchParams.get("back") ?? "/";
-  const returnTo = back.startsWith("/") && !back.startsWith("//") ? back : "/";
+  const returnTo = safeReturnPath(req.nextUrl.searchParams.get("back"));
 
   const url = new URL(`${WEB}/login/oauth/authorize`);
   url.searchParams.set("client_id", process.env.GITHUB_CLIENT_ID!);

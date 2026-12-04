@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AGENTS, getAgent, openUrl, PREFILL_MAX, workMode, type Agent } from "@/lib/agents";
 import { repoActivity, useGitHub, type Activity } from "@/lib/github-client";
 import { shownSessions } from "@/lib/sessions";
+import { checkHandoff } from "@/lib/verify";
 import { chatFields, savedChat } from "@/lib/chats";
 import { autoResumePrompt, RETURNING_NOTE } from "@/lib/prompts";
 import { logEntry, uid, updateProject, useConnectedAgents } from "@/lib/store";
@@ -93,6 +94,8 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
   const live = project.sessions.find((s) => !s.endedAt);
   const current = live ? getAgent(live.agentId) : undefined;
   const choices = AGENTS.filter((a) => a.id !== current?.id);
+  // Only judge the handoff once GitHub has been checked, and after some work has happened.
+  const handoffIssues = linked && activity && (project.handoff || activity.totalCommits) ? checkHandoff(project.handoff, activity.commits, activity.tree) : [];
   // The AI picked while the current one's work wasn't on GitHub yet.
   const [heldId, setHeldId] = useState<string>();
   const nothingLanded = linked && !!current && activity?.totalCommits === 0;
@@ -114,6 +117,7 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
       activity,
       activity?.tree,
       next.prefill && !chat ? PREFILL_MAX : undefined,
+      handoffIssues,
     );
     if (chat) prompt = RETURNING_NOTE + prompt;
     // A ?q= link would start a new conversation, so an earlier chat is opened as is and you paste.
@@ -192,6 +196,18 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
             {status}
           </p>
         </div>
+
+        {handoffIssues.length > 0 && (
+          <div className="mt-4 rounded-2xl bg-lane-soft p-4 text-sm" aria-label="Handoff check" role="group">
+            <p className="font-semibold">Handoff check</p>
+            <ul className="mt-1 list-disc space-y-1 pl-5">
+              {handoffIssues.map((i) => (
+                <li key={i}>{i}</li>
+              ))}
+            </ul>
+            <p className="mt-2 text-muted">The next AI is told to check this against the code.</p>
+          </div>
+        )}
 
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {choices.map((a) => {
