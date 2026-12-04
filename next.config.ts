@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Hides the floating Next.js button in development. Errors still show.
+  devIndicators: false,
 };
 
 export default nextConfig;

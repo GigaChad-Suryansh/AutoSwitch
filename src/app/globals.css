@@ -13,6 +13,8 @@
   --muted: #6a6a6f;
   --line: #e3e3e8;
   --fill: #ebebf0;
+  --tile: #f5f5f7;
+  --tile-hover: #ebebf0;
   --baton: #0066cc;
   --baton-ink: #ffffff;
   --lane: #f2a900;
@@ -21,14 +23,18 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.05);
 }
 
+/* Dark: follows the system unless the header's theme control says otherwise. The two blocks must match. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --paper: #000000;
     --surface: #1c1c1e;
     --ink: #f5f5f7;
     --muted: #a1a1a6;
     --line: #38383a;
     --fill: #2c2c2e;
+    --tile: #2c2c2e;
+    --tile-hover: #38383a;
     --baton: #409cff;
     --baton-ink: #00152e;
     --lane: #ffb824;
@@ -38,8 +44,30 @@
   }
 }
 
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #000000;
+  --surface: #1c1c1e;
+  --ink: #f5f5f7;
+  --muted: #a1a1a6;
+  --line: #38383a;
+  --fill: #2c2c2e;
+  --tile: #2c2c2e;
+  --tile-hover: #38383a;
+  --baton: #409cff;
+  --baton-ink: #00152e;
+  --lane: #ffb824;
+  --lane-soft: #33280f;
+  --danger: #ff6961;
+  --shadow: none;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
 @media (prefers-contrast: more) {
-  :root {
+  :root:root:root {
     --muted: var(--ink);
     --line: var(--muted);
   }
@@ -52,6 +80,8 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-fill: var(--fill);
+  --color-tile: var(--tile);
+  --color-tile-hover: var(--tile-hover);
   --color-baton: var(--baton);
   --color-baton-ink: var(--baton-ink);
   --color-lane: var(--lane);

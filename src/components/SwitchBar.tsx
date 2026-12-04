@@ -204,7 +204,7 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
                 type="button"
                 onClick={() => pick(a)}
                 title={title}
-                className="group flex items-center gap-2.5 rounded-2xl bg-paper px-3.5 py-3 text-left hover:bg-fill dark:bg-fill dark:hover:bg-line"
+                className="group flex items-center gap-2.5 rounded-2xl bg-tile px-3.5 py-3 text-left hover:bg-tile-hover"
               >
                 <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: a.color }} />
                 <span className="min-w-0">

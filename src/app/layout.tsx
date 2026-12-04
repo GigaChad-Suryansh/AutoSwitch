@@ -4,6 +4,8 @@ import "@fontsource-variable/inter";
 import "./globals.css";
 import { Toaster } from "@/components/Toaster";
 import { GitHubButton } from "@/components/GitHubConnect";
+import { ThemeSelect } from "@/components/ThemeSelect";
+import { THEME_SCRIPT } from "@/lib/theme";
 
 export const metadata: Metadata = {
   title: "autoswitch",
@@ -12,19 +14,24 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="antialiased min-h-dvh">
         <header className="glass sticky top-0 z-30 border-b border-line">
           <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-2.5 sm:px-6">
             <Link href="/" className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
               <Logo />
-              autoswitch
+              {/* On narrow phones the logo stands alone; screen readers still get the name. */}
+              <span className="max-[430px]:sr-only">autoswitch</span>
             </Link>
             <div className="flex items-center gap-2 sm:gap-3">
+              <ThemeSelect />
               <GitHubButton />
               <Link
                 href="/new"
-                className="rounded-full bg-baton px-4 py-2 text-sm font-semibold text-baton-ink hover:opacity-90"
+                className="whitespace-nowrap rounded-full bg-baton px-4 py-2 text-sm font-semibold text-baton-ink hover:opacity-90"
               >
                 New project
               </Link>

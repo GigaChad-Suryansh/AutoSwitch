@@ -38,6 +38,16 @@ npm run dev
 
 Open http://localhost:3000.
 
+### Tests
+
+```bash
+npm test                            # unit tests
+npx playwright install chromium     # once
+npm run test:e2e                    # browser tests (stop `npm run dev` first)
+```
+
+The browser tests run against a small fake GitHub server in `tests/e2e/`, so no real account or token is used. The AI websites are never opened.
+
 ### GitHub sign-in (optional)
 
 Without setup, people connect with a [personal access token](https://github.com/settings/tokens/new?scopes=repo&description=autoswitch) (`repo` scope). To enable the **Sign in with GitHub** button:
@@ -49,6 +59,10 @@ Without setup, people connect with a [personal access token](https://github.com/
 3. Restart `npm run dev`.
 
 The token is kept in an httpOnly cookie, and all GitHub calls go through the app's own `/api/github/*` routes, so browser JavaScript never sees it.
+
+## Look
+
+Follows your system's light or dark setting. The round button in the header lets you pick one yourself.
 
 ## Tech
 
