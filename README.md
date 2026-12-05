@@ -1,4 +1,6 @@
-# autoswitch
+# AutoSwitch
+
+<img src="docs/logo.svg" alt="" width="360">
 
 Pass one project between Claude, ChatGPT, Gemini, Grok and other AIs without losing your place.
 
