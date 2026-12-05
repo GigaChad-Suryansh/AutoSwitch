@@ -11,7 +11,7 @@ export function useWorkMode(agent: Agent, hasRepo: boolean): WorkMode {
 const MODE_TEXT: Record<WorkMode, { title: string; body: (a: string) => string }> = {
   push: {
     title: "Works straight in your repo",
-    body: (a) => `${a} reads HANDOFF.md and pushes its own commits. autoswitch picks up the changes when you come back to this tab.`,
+    body: (a) => `${a} reads HANDOFF.md and pushes its own commits to a branch called autoswitch. You review and merge them on the project page.`,
   },
   read: {
     title: "Reads your repo, you commit its replies",

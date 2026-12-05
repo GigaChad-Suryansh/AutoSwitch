@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { isRepoName } from "./security";
 
 // Server-side GitHub helpers. The user's token lives in an httpOnly cookie,
 // so browser JavaScript never sees it; every GitHub call goes through /api/github/*.
@@ -58,10 +59,8 @@ export async function gh<T = unknown>(token: string, path: string, init: Request
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
-const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-
 export function checkRepo(repo: string | null): string {
-  if (!repo || !REPO_RE.test(repo)) throw new GitHubError(400, "Repo must look like owner/name");
+  if (!repo || !isRepoName(repo)) throw new GitHubError(400, "Repo must look like owner/name");
   return repo;
 }
 
@@ -92,11 +91,13 @@ export async function withToken(fn: (token: string) => Promise<unknown>) {
 
 // ---- Repo file operations ----
 
-type FileOut = { content: string; sha: string } | null;
+type FileOut = { content: string; sha: string; tooLarge?: boolean } | null;
 
 export async function readFile(token: string, repo: string, path: string): Promise<FileOut> {
   try {
     const f = await gh<{ content: string; sha: string; encoding: string }>(token, `/repos/${repo}/contents/${encPath(path)}`);
+    // Over 1 MB, GitHub leaves the content out.
+    if (f.encoding !== "base64") return { content: "", sha: f.sha, tooLarge: true };
     return { content: Buffer.from(f.content, "base64").toString("utf8"), sha: f.sha };
   } catch (e) {
     // 404 = file missing; 409 = empty repo with no commits yet

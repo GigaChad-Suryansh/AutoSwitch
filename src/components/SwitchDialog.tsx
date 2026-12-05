@@ -3,12 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AgentPicker } from "./AgentPicker";
 import { AgentSetup, useWorkMode } from "./AgentSetup";
+import { CommitReview, useCommitReview } from "./CommitReview";
 import { copyAndOpen, PromptBox } from "./CopyOpen";
 import { getAgent, AGENTS } from "@/lib/agents";
+import { chatFields, savedChat } from "@/lib/chats";
 import { parseFileBlocks } from "@/lib/fileblocks";
 import { commitFiles, repoTree, useGitHub } from "@/lib/github-client";
 import { mergeRoadmap } from "@/lib/handoff";
-import { handoffRequestPrompt, resumePrompt, type Tree } from "@/lib/prompts";
+import { handoffRequestPrompt, resumePrompt, RETURNING_NOTE, type Tree } from "@/lib/prompts";
 import { contentSig, HANDOFF_PATH, parseRoadmapMd, pullProject, ROADMAP_PATH } from "@/lib/sync";
 import { logEntry, uid, updateProject, useProject } from "@/lib/store";
 import type { Project } from "@/lib/types";
@@ -36,6 +38,7 @@ export function SwitchDialog({ project, open, onClose }: { project: Project; ope
   const nextMode = useWorkMode(next, !!project.github);
   const parsed = useMemo(() => parseFileBlocks(reply), [reply]);
   const fresh = useProject(project.id) ?? project;
+  const review = useCommitReview(open && linked ? project.github!.repo : undefined, parsed.files);
 
   useEffect(() => {
     const d = ref.current;
@@ -74,7 +77,7 @@ export function SwitchDialog({ project, open, onClose }: { project: Project; ope
       // 1. Commit the files from the pasted reply (code + HANDOFF.md / ROADMAP.md).
       let shas: Record<string, string> = {};
       if (parsed.files.length && linked) {
-        shas = (await commitFiles(project.github!.repo, parsed.files, `${current?.name ?? "AI"}: handoff and latest files`)).shas;
+        shas = (await commitFiles(project.github!.repo, parsed.files, `${current?.name ?? "AI"}: handoff and latest files`, review.expect)).shas;
       }
       // A reply without FILE blocks that looks like a handoff is taken as HANDOFF.md.
       const handoffText =
@@ -103,7 +106,7 @@ export function SwitchDialog({ project, open, onClose }: { project: Project; ope
           log,
           sessions: [
             ...p.sessions.map((s) => (s.endedAt ? s : { ...s, endedAt: now, endReason: reason })),
-            { id: uid(), agentId: next.id, startedAt: now },
+            { id: uid(), agentId: next.id, startedAt: now, ...chatFields(p.sessions, next) },
           ],
         };
         if (base.github) {
@@ -121,9 +124,11 @@ export function SwitchDialog({ project, open, onClose }: { project: Project; ope
         return base;
       });
 
-      setReady({ prompt: resumePrompt(updated, next, nextMode, current, tree), agentId: next.id });
+      const returning = savedChat(updated.sessions, next) ? RETURNING_NOTE : "";
+      setReady({ prompt: returning + resumePrompt(updated, next, nextMode, current, tree), agentId: next.id });
     } catch (e) {
       setError((e as Error).message);
+      review.reload();
     } finally {
       setBusy(false);
     }
@@ -140,7 +145,7 @@ export function SwitchDialog({ project, open, onClose }: { project: Project; ope
     >
       <div className="max-h-[88dvh] overflow-y-auto p-6 sm:p-8">
         <div className="flex items-start justify-between gap-4">
-          <h2 className="font-display text-3xl font-extrabold">
+          <h2 className="font-display text-3xl font-bold">
             {ready ? `Ready for ${getAgent(ready.agentId).name}` : current ? `Pass the baton from ${current.name}` : "Resume the project"}
           </h2>
           <button type="button" onClick={onClose} aria-label="Close" className="text-2xl leading-none text-muted hover:text-ink">
@@ -159,7 +164,7 @@ export function SwitchDialog({ project, open, onClose }: { project: Project; ope
               type="button"
               onClick={async () => {
                 const a = getAgent(ready.agentId);
-                await copyAndOpen(ready.prompt, a.url, a.name);
+                await copyAndOpen(ready.prompt, savedChat(fresh.sessions, a) ?? a.url, a.name);
                 onClose();
               }}
               className="mt-5 rounded-full bg-baton px-6 py-3 font-semibold text-baton-ink hover:opacity-90"
@@ -204,6 +209,7 @@ export function SwitchDialog({ project, open, onClose }: { project: Project; ope
                       ? `Found ${parsed.files.map((f) => f.path).join(", ")}. ${linked ? "These get committed to GitHub when you continue." : "Connect GitHub to commit them; the handoff is still saved here."}`
                       : "Paste the whole reply. FILE blocks get committed, and HANDOFF.md updates this page."}
                   </p>
+                  <CommitReview review={review} />
                   {parsed.skipped.map((s) => (
                     <p key={s} className="mt-1 text-xs text-danger">
                       Skipped {s}
@@ -237,7 +243,7 @@ export function SwitchDialog({ project, open, onClose }: { project: Project; ope
               <button
                 type="button"
                 onClick={save}
-                disabled={busy}
+                disabled={busy || (review.needed && !review.ok)}
                 className="rounded-full bg-baton px-6 py-3 font-semibold text-baton-ink hover:opacity-90 disabled:opacity-40"
               >
                 {busy ? "Saving…" : `Switch to ${next.name}`}
@@ -258,7 +264,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
     <li className="flex gap-4">
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink font-display font-bold text-paper">{n}</span>
       <div className="min-w-0 flex-1">
-        <h3 className="mb-3 pt-1 font-display text-lg font-bold">{title}</h3>
+        <h3 className="mb-3 pt-1 font-display text-lg font-semibold">{title}</h3>
         {children}
       </div>
     </li>

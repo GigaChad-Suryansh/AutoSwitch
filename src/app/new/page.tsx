@@ -10,6 +10,7 @@ import { getAgent, workMode } from "@/lib/agents";
 import { createRepo, listRepos, parseRepo, slugify, useGitHub, type RepoSummary } from "@/lib/github-client";
 import { kickoffPrompt } from "@/lib/prompts";
 import { addProject, logEntry, readConnectedAgents, uid } from "@/lib/store";
+import { findSecrets } from "@/lib/secrets";
 import { contentSig, repoSeedFiles, ROADMAP_PATH } from "@/lib/sync";
 import type { Project } from "@/lib/types";
 
@@ -53,6 +54,10 @@ export default function NewProject() {
     e.preventDefault();
     if (!name.trim()) {
       setError("Give the project a name to start it.");
+      return;
+    }
+    if (findSecrets(`${goal}\n${stack}`).length) {
+      setError("The description looks like it contains a password or key. Remove it: it goes into your repo and prompts.");
       return;
     }
     setBusy(true);
@@ -112,7 +117,7 @@ export default function NewProject() {
 
   return (
     <form onSubmit={start} className="mx-auto max-w-2xl">
-      <h1 className="font-display text-4xl font-extrabold">New project</h1>
+      <h1 className="font-display text-4xl font-bold">New project</h1>
       <p className="mt-2 text-muted">The more you write here, the less each AI has to guess.</p>
 
       <div className="mt-8 space-y-5">

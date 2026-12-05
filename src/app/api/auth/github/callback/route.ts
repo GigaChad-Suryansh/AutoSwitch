@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { setTokenCookie, WEB } from "@/lib/github-server";
+import { safeReturnPath } from "@/lib/security";
 
 // Step 2: GitHub sends the user back with a code; swap it for a token.
 export async function GET(req: NextRequest) {
   const code = req.nextUrl.searchParams.get("code");
   const state = req.nextUrl.searchParams.get("state");
   const savedState = req.cookies.get("as_gh_state")?.value;
-  const back = req.cookies.get("as_gh_back")?.value ?? "/";
+  const back = safeReturnPath(req.cookies.get("as_gh_back")?.value);
   const fail = (reason: string) => NextResponse.redirect(new URL(`/?github_error=${encodeURIComponent(reason)}`, req.url));
 
   if (!code || !state || state !== savedState) return fail("Sign-in expired or was tampered with. Try again.");

@@ -12,6 +12,8 @@ import { CommitReply } from "@/components/CommitReply";
 import { RepoPanel } from "@/components/RepoPanel";
 import { toast } from "@/components/Toaster";
 import { getAgent, type Agent } from "@/lib/agents";
+import { savedChat } from "@/lib/chats";
+import { shownSessions } from "@/lib/sessions";
 import { download, handoffSummary, mergeRoadmap, roadmapMarkdown } from "@/lib/handoff";
 import { kickoffPrompt, resumePrompt } from "@/lib/prompts";
 import { deleteProject, logEntry, uid, updateProject, useHydrated, useProject } from "@/lib/store";
@@ -39,7 +41,7 @@ function ProjectPage() {
     return (
       <div className="py-16 text-center">
         <h1 className="font-display text-3xl font-bold">This project isn&apos;t in this browser</h1>
-        <p className="mt-2 text-muted">Projects are saved per browser. Import a backup on the home page to bring it here.</p>
+        <p className="mt-2 text-muted">On the home page, open it from GitHub or import a backup to bring it here.</p>
         <Link href="/" className="mt-6 inline-block font-semibold text-baton hover:underline">
           Go to projects
         </Link>
@@ -54,7 +56,7 @@ function ProjectPage() {
     <div>
       <header className="flex flex-wrap items-start justify-between gap-6">
         <div className="min-w-0 max-w-2xl">
-          <h1 className="font-display text-4xl font-extrabold sm:text-5xl">{project.name}</h1>
+          <h1 className="font-display text-4xl font-bold sm:text-5xl">{project.name}</h1>
           {project.goal && <p className="mt-3 text-lg text-muted">{project.goal}</p>}
           <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
             {project.stack && <span>{project.stack}</span>}
@@ -67,7 +69,7 @@ function ProjectPage() {
         </div>
       </header>
 
-      {started && agent && project.sessions.length === 1 && <StartedBanner project={project} agent={agent} opened={opened} />}
+      {started && agent && shownSessions(project.sessions).length === 1 && <StartedBanner project={project} agent={agent} opened={opened} />}
 
       <section className="mt-10" aria-labelledby="relay">
         <h2 id="relay" className="sr-only">
@@ -78,7 +80,7 @@ function ProjectPage() {
         <SwitchBar project={project} onAdvanced={() => setSwitching(true)} />
       </section>
 
-      <div className="mt-12 grid gap-12 lg:grid-cols-[1.15fr_1fr]">
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1.15fr_1fr]">
         {/* Remount when a handoff first arrives (e.g. from the switch dialog) so it leaves edit mode. */}
         <HandoffPanel key={project.handoff ? "has-handoff" : "no-handoff"} project={project} />
         <RoadmapPanel project={project} />
@@ -100,7 +102,7 @@ function ProjectPage() {
 /** Kickoff prompt for a fresh project, resume prompt once it has history. */
 function usePromptFor(project: Project, agent: Agent) {
   const mode = useWorkMode(agent, !!project.github);
-  const fresh = project.sessions.length === 1 && !project.handoff;
+  const fresh = shownSessions(project.sessions).length === 1 && !project.handoff;
   return {
     mode,
     fresh,
@@ -113,7 +115,7 @@ function ReopenLink({ project, agent }: { project: Project; agent: Agent }) {
   return (
     <p className="mt-3 text-sm text-muted">
       {agent.name} tab closed?{" "}
-      <button type="button" onClick={() => copyAndOpen(prompt(), agent.url, agent.name)} className="font-semibold text-baton hover:underline">
+      <button type="button" onClick={() => copyAndOpen(prompt(), savedChat(project.sessions, agent) ?? agent.url, agent.name)} className="font-semibold text-baton hover:underline">
         Reopen {agent.name} with the prompt
       </button>
     </p>
@@ -124,7 +126,9 @@ function StartedBanner({ project, agent, opened }: { project: Project; agent: Ag
   const { prompt, mode } = usePromptFor(project, agent);
   const after =
     mode === "push"
-      ? `${agent.name} will push its work to ${project.github?.repo}. This page picks up HANDOFF.md and ROADMAP.md when you come back to it.`
+      ? project.github?.directPush
+        ? `${agent.name} will push its work to ${project.github?.repo}. This page picks up HANDOFF.md and ROADMAP.md when you come back to it.`
+        : `${agent.name} will push to the autoswitch branch of ${project.github?.repo}. Review and merge it here when you come back.`
       : mode === "read"
         ? `${agent.name} reads the repo itself. Paste its replies into Commit AI reply below to save files to GitHub.`
         : `When ${agent.name} replies with files, paste the reply into Commit AI reply below.`;
@@ -177,9 +181,9 @@ function HandoffPanel({ project }: { project: Project }) {
   }
 
   return (
-    <section aria-labelledby="where">
+    <section aria-labelledby="where" className="card min-w-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-        <h2 id="where" className="font-display text-2xl font-bold">
+        <h2 id="where" className="font-display text-2xl font-semibold">
           Where it stands
         </h2>
         {project.handoff && !editing && (
@@ -250,7 +254,7 @@ function Summary({ title, items, empty, ordered }: { title: string; items: strin
   const List = ordered ? "ol" : "ul";
   return (
     <div>
-      <h3 className="font-display text-base font-bold">{title}</h3>
+      <h3 className="font-display text-base font-semibold">{title}</h3>
       {items.length ? (
         <List className={`mt-2 space-y-1.5 pl-5 ${ordered ? "list-decimal" : "list-disc"} marker:text-muted`}>
           {items.map((t) => (
@@ -293,9 +297,9 @@ function RoadmapPanel({ project }: { project: Project }) {
   }
 
   return (
-    <section aria-labelledby="roadmap">
+    <section aria-labelledby="roadmap" className="card min-w-0">
       <div className="flex items-baseline justify-between gap-4">
-        <h2 id="roadmap" className="font-display text-2xl font-bold">
+        <h2 id="roadmap" className="font-display text-2xl font-semibold">
           Roadmap
         </h2>
         {total > 0 && (
@@ -331,7 +335,7 @@ function RoadmapPanel({ project }: { project: Project }) {
               type="button"
               onClick={() => remove(r.id)}
               aria-label={`Remove ${r.text}`}
-              className="text-muted opacity-0 hover:text-danger focus:opacity-100 group-hover:opacity-100"
+              className="text-muted opacity-0 hover:text-danger focus:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
             >
               ×
             </button>
@@ -368,8 +372,8 @@ function LogPanel({ project }: { project: Project }) {
   }
 
   return (
-    <section aria-labelledby="log" className="mt-16">
-      <h2 id="log" className="font-display text-2xl font-bold">
+    <section aria-labelledby="log" className="card mt-6">
+      <h2 id="log" className="font-display text-2xl font-semibold">
         What happened
       </h2>
       <form onSubmit={add} className="mt-4 flex max-w-xl gap-2">

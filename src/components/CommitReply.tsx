@@ -8,13 +8,25 @@ import { mergeRoadmap } from "@/lib/handoff";
 import { logEntry, updateProject } from "@/lib/store";
 import type { Project } from "@/lib/types";
 import { openConnectDialog } from "./GitHubConnect";
+import { CommitReview, useCommitReview } from "./CommitReview";
 import { toast } from "./Toaster";
 
 /**
  * Paste an AI's reply → autoswitch finds the FILE blocks and commits them in one go.
  * HANDOFF.md / ROADMAP.md in the reply also update this page.
  */
-export function CommitReply({ project, agentName }: { project: Project; agentName?: string }) {
+export function CommitReply({
+  project,
+  agentName,
+  compact,
+  onCommitted,
+}: {
+  project: Project;
+  agentName?: string;
+  /** Without the section heading, for use inside another panel */
+  compact?: boolean;
+  onCommitted?: () => void;
+}) {
   const { user } = useGitHub();
   const [reply, setReply] = useState("");
   const [skip, setSkip] = useState<Set<string>>(new Set());
@@ -25,7 +37,8 @@ export function CommitReply({ project, agentName }: { project: Project; agentNam
   const parsed = useMemo(() => parseFileBlocks(reply), [reply]);
   const chosen = parsed.files.filter((f) => !skip.has(f.path));
   const linked = !!project.github;
-  const canCommit = linked && !!user && chosen.length > 0 && !busy;
+  const review = useCommitReview(user ? project.github?.repo : undefined, chosen);
+  const canCommit = linked && !!user && chosen.length > 0 && !busy && review.ok;
 
   function applyMemoryFiles(files: { path: string; content: string }[], shas: Record<string, string> = {}) {
     const h = files.find((f) => f.path === HANDOFF_PATH);
@@ -60,29 +73,33 @@ export function CommitReply({ project, agentName }: { project: Project; agentNam
     setError("");
     const msg = message.trim() || `${agentName ?? "AI"}: update ${chosen.length === 1 ? chosen[0].path : `${chosen.length} files`}`;
     try {
-      const res = await commitFiles(project.github.repo, chosen, msg);
+      const res = await commitFiles(project.github.repo, chosen, msg, review.expect);
       applyMemoryFiles(chosen, res.shas);
       updateProject(project.id, (p) => ({ ...p, log: [...p.log, logEntry(`Committed ${chosen.length} file${chosen.length === 1 ? "" : "s"}: ${msg}`, "note")] }));
       toast(`Committed ${chosen.length} file${chosen.length === 1 ? "" : "s"} to GitHub`);
       setReply("");
       setMessage("");
       setSkip(new Set());
+      onCommitted?.();
     } catch (e) {
       setError((e as Error).message);
+      review.reload();
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <section aria-labelledby="commit-reply" className="mt-16">
-      <h2 id="commit-reply" className="font-display text-2xl font-bold">
-        Commit AI reply
-      </h2>
-      <p className="mt-1 max-w-2xl text-muted">
-        Copy {agentName ? `${agentName}'s` : "the AI's"} whole reply and paste it here. Every FILE block in it gets committed to the
-        repo together.
-      </p>
+    <section aria-label="Commit AI reply" className={compact ? "" : "card mt-6"}>
+      {!compact && (
+        <>
+          <h2 className="font-display text-2xl font-semibold">Commit AI reply</h2>
+          <p className="mt-1 max-w-2xl text-muted">
+            Copy {agentName ? `${agentName}'s` : "the AI's"} whole reply and paste it here. Every FILE block in it gets committed to
+            the repo together.
+          </p>
+        </>
+      )}
       <textarea
         value={reply}
         onChange={(e) => {
@@ -90,7 +107,7 @@ export function CommitReply({ project, agentName }: { project: Project; agentNam
           setSkip(new Set());
         }}
         placeholder={"FILE: src/app.tsx\n````\n…\n````"}
-        aria-label="AI reply"
+        aria-label={compact ? "Last AI reply" : "AI reply"}
         className="mt-4 min-h-36 w-full rounded-xl border border-line bg-surface p-3 font-mono text-xs focus:border-baton focus:outline-none"
       />
 
@@ -130,6 +147,7 @@ export function CommitReply({ project, agentName }: { project: Project; agentNam
               </li>
             ))}
           </ul>
+          <CommitReview review={review} />
           <input
             value={message}
             onChange={(e) => setMessage(e.target.value)}

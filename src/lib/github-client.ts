@@ -8,7 +8,7 @@ import { useSyncExternalStore } from "react";
 export type GitHubUser = { login: string; avatarUrl: string; name: string | null };
 export type RepoSummary = { fullName: string; url: string; private: boolean; description?: string | null };
 export type CommitSummary = { sha: string; url: string; message: string; author: string; date: string };
-export type RepoFile = { content: string; sha: string } | null;
+export type RepoFile = { content: string; sha: string; tooLarge?: boolean } | null;
 
 type Status = { loaded: boolean; user: GitHubUser | null; oauthEnabled: boolean };
 
@@ -82,10 +82,10 @@ export const createRepo = (body: { name: string; description?: string; private: 
 export const readFiles = (repo: string, paths: string[]) =>
   api<{ files: Record<string, RepoFile> }>(`/api/github/files?repo=${encodeURIComponent(repo)}&paths=${paths.map(encodeURIComponent).join(",")}`);
 
-export const commitFiles = (repo: string, files: { path: string; content: string }[], message: string) =>
+export const commitFiles = (repo: string, files: { path: string; content: string }[], message: string, expect?: Record<string, string | null>) =>
   api<{ shas: Record<string, string>; commitUrl?: string }>("/api/github/files", {
     method: "PUT",
-    body: JSON.stringify({ repo, files, message }),
+    body: JSON.stringify({ repo, files, message, expect }),
   });
 
 export const repoTree = (repo: string) => api<{ paths: string[]; truncated: boolean }>(`/api/github/tree?repo=${encodeURIComponent(repo)}`);
@@ -119,3 +119,20 @@ export type Activity = {
 
 export const repoActivity = (repo: string, since: number) =>
   api<Activity>(`/api/github/activity?repo=${encodeURIComponent(repo)}&since=${encodeURIComponent(new Date(since).toISOString())}`);
+
+export type Pending =
+  | { ahead: 0 }
+  | {
+      ahead: number;
+      head: string;
+      base: string;
+      url: string;
+      messages: string[];
+      files: { path: string; status: string; added: number; removed: number; patch?: string }[];
+      truncated: boolean;
+    };
+
+export const pendingWork = (repo: string) => api<Pending>(`/api/github/review?repo=${encodeURIComponent(repo)}`);
+
+export const mergeWork = (repo: string, head: string) =>
+  api<{ ok: true }>("/api/github/review", { method: "POST", body: JSON.stringify({ repo, head }) });

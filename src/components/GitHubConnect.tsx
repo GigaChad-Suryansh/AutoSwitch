@@ -159,7 +159,7 @@ function ConnectDialog() {
     >
       <div className="p-6 sm:p-8">
         <div className="flex items-start justify-between gap-4">
-          <h2 className="font-display text-2xl font-extrabold">Connect GitHub</h2>
+          <h2 className="font-display text-2xl font-semibold">Connect GitHub</h2>
           <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="text-2xl leading-none text-muted hover:text-ink">
             ×
           </button>
@@ -167,6 +167,14 @@ function ConnectDialog() {
         <p className="mt-2 text-muted">
           autoswitch can then create repos for new projects and keep HANDOFF.md and ROADMAP.md in sync, so every AI picks up the
           latest state.
+        </p>
+
+        <p className="mt-3 text-sm text-muted">
+          This gives access to your repositories.{" "}
+          <a href="/privacy" target="_blank" className="font-semibold text-baton hover:underline">
+            See what is stored and how to limit access
+          </a>
+          .
         </p>
 
         {oauthEnabled ? (

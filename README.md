@@ -19,6 +19,16 @@ When your free plan's limit runs out mid-project, autoswitch gets the handoff fr
 
 5. **Limit reached? One click.** Click the next AI under *Switch to*. autoswitch checks GitHub for what the last AI committed since it started, writes the next AI's prompt from that (including whether HANDOFF.md still needs updating), copies it, and opens the next AI. ChatGPT, Claude, Grok and Perplexity open with the prompt already in place (via their `?q=` links). For the others, you paste it. No need to ask the old AI for a handoff. That's still available under *Ask for a handoff first* if you have messages left.
 
+Project details and history (sessions and log) are saved in `.autoswitch/project.json` in the repo. On another device, connect GitHub and use **Open a project from GitHub**. History from different devices is merged, never replaced. In a public repo, this history (including your notes) is public.
+
+If nothing from the current AI has reached GitHub when you switch, autoswitch stops and lets you paste its reply first. To go back to an earlier conversation, save that AI's chat link on the project page; switching back reopens it with a fresh prompt to paste.
+
+Clicked the wrong AI? **Undo switch** removes that session and carries on with the one before (commits stay in the repo). **Pause timer** stops counting time; if you stopped a while ago, you can pause as of the last activity.
+
+Before committing an AI's reply you see a line-by-line comparison, with a warning if a file would mostly disappear or contains a "rest unchanged" placeholder. autoswitch also checks `HANDOFF.md` against recent commits and the file list, and tells the next AI to verify it. See [SECURITY.md](SECURITY.md) and the app's `/privacy` page.
+
+AIs that can push are asked to work on an `autoswitch` branch. The project page shows what's waiting, and you merge it after reviewing (turn off *Review AI pushes first* to let them push directly). Commits and auto-sync are checked for things that look like keys, and imported backups are validated and start with auto-sync off.
+
 `HANDOFF.md` and `ROADMAP.md` are synced both ways: autoswitch pulls when you open the project or return to the tab, and pushes a moment after you change something. If both sides changed, it asks which version to keep.
 
 autoswitch never logs in to or types into the AI websites for you. You paste the prompts yourself, so it works with free plans and stays within each site's terms.
@@ -32,6 +42,16 @@ npm run dev
 
 Open http://localhost:3000.
 
+### Tests
+
+```bash
+npm test                            # unit tests
+npx playwright install chromium     # once
+npm run test:e2e                    # browser tests (stop `npm run dev` first)
+```
+
+The browser tests run against a small fake GitHub server in `tests/e2e/`, so no real account or token is used. The AI websites are never opened.
+
 ### GitHub sign-in (optional)
 
 Without setup, people connect with a [personal access token](https://github.com/settings/tokens/new?scopes=repo&description=autoswitch) (`repo` scope). To enable the **Sign in with GitHub** button:
@@ -44,9 +64,13 @@ Without setup, people connect with a [personal access token](https://github.com/
 
 The token is kept in an httpOnly cookie, and all GitHub calls go through the app's own `/api/github/*` routes, so browser JavaScript never sees it.
 
+## Look
+
+Follows your system's light or dark setting. The round button in the header lets you pick one yourself.
+
 ## Tech
 
-Next.js 15 (App Router), TypeScript, Tailwind CSS v4. Projects are stored in the browser (`localStorage`); the repo holds the shared memory (`HANDOFF.md`, `ROADMAP.md`). Use *Download backup* on the home page to keep a copy.
+Next.js 15 (App Router), TypeScript, Tailwind CSS v4. Projects are cached in the browser (`localStorage`); a linked repo holds the shared memory (`HANDOFF.md`, `ROADMAP.md`, `.autoswitch/project.json`). Use *Download backup* on the home page to keep a copy.
 
 ## Project structure
 
@@ -69,7 +93,8 @@ src/
     agents.ts              AIs, their URLs and GitHub abilities
     prompts.ts             Kickoff, handoff-request and resume prompts per mode
     fileblocks.ts          Parses FILE blocks out of AI replies
-    sync.ts                Pull/push HANDOFF.md and ROADMAP.md
+    sync.ts                Pull/push HANDOFF.md, ROADMAP.md and the project record
+    record.ts              .autoswitch/project.json: format and merging
     github-server.ts       Server-side GitHub client (Git Data API commits)
     github-client.ts       Browser-side calls to /api/github
 ```
@@ -79,4 +104,6 @@ src/
 - [x] Phase 1: projects, AI picker, prompts, switch flow, roadmap, log, backup
 - [x] Phase 2: GitHub sign-in, create/link repos, two-way HANDOFF/ROADMAP sync, per-AI GitHub setup, commit AI replies
 - [x] Phase 2.5: one-click switching from GitHub activity, prompts carried in the link
+- [x] Project record in the repo: open a project from GitHub on any device
+- [ ] Terminal tool (`npx autoswitch`)
 - [ ] Phase 3: optional API mode (Gemini, Groq, OpenRouter free tiers) for automatic switching on rate limits

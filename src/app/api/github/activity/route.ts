@@ -4,7 +4,7 @@ import { checkRepo, gh, GitHubError, withToken } from "@/lib/github-server";
 type GhCommit = { sha: string; html_url: string; commit: { message: string; author: { date: string } } };
 type GhCommitDetail = { files?: { filename: string; status: string }[] };
 
-const SKIP = /(^|\/)(node_modules|\.git|\.next|dist|build|out|coverage|\.venv|__pycache__)(\/|$)/;
+const SKIP = /(^|\/)(node_modules|\.git|\.autoswitch|\.next|dist|build|out|coverage|\.venv|__pycache__)(\/|$)/;
 
 /**
  * What happened in the repo since a given time: the commits (with the files each touched),

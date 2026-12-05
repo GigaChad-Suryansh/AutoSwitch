@@ -1,6 +1,7 @@
 "use client";
 
 import { getAgent } from "@/lib/agents";
+import { shownSessions } from "@/lib/sessions";
 import type { Session } from "@/lib/types";
 
 function duration(s: Session) {
@@ -15,7 +16,8 @@ function duration(s: Session) {
  * The relay track: every AI that has held the project, in order,
  * with the baton (yellow) on the one running now.
  */
-export function RelayTrack({ sessions }: { sessions: Session[] }) {
+export function RelayTrack({ sessions: all }: { sessions: Session[] }) {
+  const sessions = shownSessions(all);
   if (!sessions.length) return null;
   return (
     <ol className="flex items-stretch gap-0 overflow-x-auto pb-2" aria-label="AIs that have worked on this project">
@@ -34,7 +36,7 @@ export function RelayTrack({ sessions }: { sessions: Session[] }) {
             >
               <div className="flex items-center gap-2">
                 <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: a.color }} />
-                <span className="font-display text-lg font-bold">{a.name}</span>
+                <span className="font-display text-lg font-semibold">{a.name}</span>
               </div>
               <p className="mt-1 text-xs text-muted">
                 {live ? `Running for ${duration(s)}` : `${duration(s)}${s.endReason ? `, ${s.endReason.toLowerCase()}` : ""}`}
