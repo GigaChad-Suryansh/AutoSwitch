@@ -32,6 +32,13 @@ export function OpenFromGitHub() {
       setError("Enter a repo as owner/name or paste its GitHub link.");
       return;
     }
+    const owner = repo.split("/")[0];
+    if (
+      owner.toLowerCase() !== user!.login.toLowerCase() &&
+      !confirm(`${repo} belongs to ${owner}. Its handoff and notes will go into your AI prompts, so only open repos from people you trust. Continue?`)
+    ) {
+      return;
+    }
     setBusy(true);
     setError("");
     try {

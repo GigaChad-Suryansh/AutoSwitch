@@ -3,6 +3,7 @@
 import { commitFiles, readFiles } from "./github-client";
 import { roadmapMarkdown } from "./handoff";
 import { applyRecord, parseRecord, RECORD_PATH, recordOf, serializeRecord, type ProjectRecord } from "./record";
+import { findSecrets } from "./secrets";
 import { addProject, logEntry, readProject, readProjects, uid, updateProject } from "./store";
 import type { Project, RoadmapItem } from "./types";
 
@@ -150,6 +151,12 @@ export async function pushProject(p: Project, opts: { all?: boolean } = {}) {
     files.push({ path: ROADMAP_PATH, content: roadmapMarkdown(merged) });
   }
   if (withRecord) files.push({ path: RECORD_PATH, content: recordText });
+
+  // Auto-sync has no review step, so refuse to publish anything that looks like a key.
+  for (const file of files) {
+    const [secret] = findSecrets(file.content);
+    if (secret) throw new Error(`Not pushed: ${file.path} line ${secret.line} looks like ${secret.kind}. Remove it, then push again.`);
+  }
 
   const message = withContent ? gh.pendingMessage || "Update HANDOFF.md and ROADMAP.md" : "Update project history";
   const res = files.length ? await commitFiles(repo, files, own(message)) : undefined;

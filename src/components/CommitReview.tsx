@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { hunks, reviewFile, type FileReview } from "@/lib/diff";
 import type { FileBlock } from "@/lib/fileblocks";
 import { readFiles } from "@/lib/github-client";
+import { findSecrets, secretWarning } from "@/lib/secrets";
 
 type Loaded = { key: string; items: FileReview[]; expect: Record<string, string | null> };
 
@@ -34,7 +35,7 @@ export function useCommitReview(repo: string | undefined, files: FileBlock[]) {
         const items = list.map((f) => {
           const now = current[f.path];
           if (now?.tooLarge) {
-            return { path: f.path, isNew: false, added: 0, removed: 0, diff: [], warnings: ["The current file is too large to compare. Check it on GitHub."] };
+            return { path: f.path, isNew: false, added: 0, removed: 0, diff: [], warnings: ["The current file is too large to compare. Check it on GitHub.", ...findSecrets(f.content).slice(0, 5).map(secretWarning)] };
           }
           return reviewFile(f.path, now ? now.content : null, f.content);
         });

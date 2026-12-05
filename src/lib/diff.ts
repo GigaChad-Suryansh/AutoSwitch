@@ -1,3 +1,5 @@
+import { findSecrets, secretWarning } from "./secrets";
+
 // A small line diff, so you can see what a commit will change before making it.
 
 export type DiffLine = { kind: "same" | "add" | "del"; text: string };
@@ -82,6 +84,10 @@ export function reviewFile(path: string, before: string | null, after: string): 
   if (diff.some((l) => l.kind === "add" && PLACEHOLDER.some((r) => r.test(l.text)))) {
     warnings.push('Contains a placeholder like "rest unchanged" where real code should be.');
   }
+  // Only secrets this commit introduces.
+  const old = new Set(lines(before ?? ""));
+  const secrets = findSecrets(after).filter((s) => !old.has(after.split("\n")[s.line - 1].replace(/\r$/, "")));
+  warnings.push(...secrets.slice(0, 5).map(secretWarning));
   if (path.startsWith(".github/workflows/")) warnings.push("This is a workflow file: GitHub will run what's in it.");
   if (/(^|\/)\.env(\.|$)/.test(path) && !path.endsWith(".example")) warnings.push("This looks like a secrets file. Don't commit passwords or keys.");
   return { path, isNew: before === null, added, removed, diff, warnings };

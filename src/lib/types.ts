@@ -33,6 +33,8 @@ export type GitHubLink = {
   repo: string;
   /** Push HANDOFF.md / ROADMAP.md automatically after changes */
   autoSync: boolean;
+  /** Let AIs with write access push straight to the default branch, skipping your review */
+  directPush?: boolean;
   /** Blob shas of the files as of the last pull or push, to spot changes made on GitHub */
   handoffSha?: string;
   roadmapSha?: string;

@@ -55,6 +55,17 @@ export default function Privacy() {
         <li>Never put passwords or keys in a goal, note or handoff.</li>
       </Section>
 
+      <Section title="Safety checks, and their limits">
+        <li>Pasted replies and AI branch work are shown for review, with warnings for things that look like passwords or keys. The check can miss some.</li>
+        <li>
+          AIs that can push are asked to use a separate branch. That is an instruction, not a lock: check your repo if an AI ignores it.
+        </li>
+        <li>
+          Text in a repo can try to give an AI orders. Prompts tell the AI not to obey it, which lowers the risk but can&apos;t remove it.
+        </li>
+        <li>A backup file is checked on import, and any repo it links starts with auto-sync off.</li>
+      </Section>
+
       <Section title="Taking access back">
         <li>Disconnect GitHub in the header to delete the cookie.</li>
         <li>

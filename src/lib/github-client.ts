@@ -119,3 +119,20 @@ export type Activity = {
 
 export const repoActivity = (repo: string, since: number) =>
   api<Activity>(`/api/github/activity?repo=${encodeURIComponent(repo)}&since=${encodeURIComponent(new Date(since).toISOString())}`);
+
+export type Pending =
+  | { ahead: 0 }
+  | {
+      ahead: number;
+      head: string;
+      base: string;
+      url: string;
+      messages: string[];
+      files: { path: string; status: string; added: number; removed: number; patch?: string }[];
+      truncated: boolean;
+    };
+
+export const pendingWork = (repo: string) => api<Pending>(`/api/github/review?repo=${encodeURIComponent(repo)}`);
+
+export const mergeWork = (repo: string, head: string) =>
+  api<{ ok: true }>("/api/github/review", { method: "POST", body: JSON.stringify({ repo, head }) });

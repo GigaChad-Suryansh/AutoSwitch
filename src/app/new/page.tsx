@@ -10,6 +10,7 @@ import { getAgent, workMode } from "@/lib/agents";
 import { createRepo, listRepos, parseRepo, slugify, useGitHub, type RepoSummary } from "@/lib/github-client";
 import { kickoffPrompt } from "@/lib/prompts";
 import { addProject, logEntry, readConnectedAgents, uid } from "@/lib/store";
+import { findSecrets } from "@/lib/secrets";
 import { contentSig, repoSeedFiles, ROADMAP_PATH } from "@/lib/sync";
 import type { Project } from "@/lib/types";
 
@@ -53,6 +54,10 @@ export default function NewProject() {
     e.preventDefault();
     if (!name.trim()) {
       setError("Give the project a name to start it.");
+      return;
+    }
+    if (findSecrets(`${goal}\n${stack}`).length) {
+      setError("The description looks like it contains a password or key. Remove it: it goes into your repo and prompts.");
       return;
     }
     setBusy(true);

@@ -330,6 +330,15 @@ function Synced({ project }: { project: Project }) {
           />
           Auto-sync
         </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={!gh.directPush}
+            onChange={(e) => updateProject(project.id, (p) => (p.github ? { ...p, github: { ...p.github, directPush: !e.target.checked } } : p))}
+            className="h-4 w-4 accent-[var(--baton)]"
+          />
+          Review AI pushes first
+        </label>
       </div>
       {error && <p className="mt-2 text-sm text-danger">{error}</p>}
 

@@ -126,7 +126,9 @@ function StartedBanner({ project, agent, opened }: { project: Project; agent: Ag
   const { prompt, mode } = usePromptFor(project, agent);
   const after =
     mode === "push"
-      ? `${agent.name} will push its work to ${project.github?.repo}. This page picks up HANDOFF.md and ROADMAP.md when you come back to it.`
+      ? project.github?.directPush
+        ? `${agent.name} will push its work to ${project.github?.repo}. This page picks up HANDOFF.md and ROADMAP.md when you come back to it.`
+        : `${agent.name} will push to the autoswitch branch of ${project.github?.repo}. Review and merge it here when you come back.`
       : mode === "read"
         ? `${agent.name} reads the repo itself. Paste its replies into Commit AI reply below to save files to GitHub.`
         : `When ${agent.name} replies with files, paste the reply into Commit AI reply below.`;

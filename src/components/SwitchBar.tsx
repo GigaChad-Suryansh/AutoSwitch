@@ -6,13 +6,14 @@ import { repoActivity, useGitHub, type Activity } from "@/lib/github-client";
 import { shownSessions } from "@/lib/sessions";
 import { checkHandoff } from "@/lib/verify";
 import { chatFields, savedChat } from "@/lib/chats";
-import { autoResumePrompt, RETURNING_NOTE } from "@/lib/prompts";
+import { autoResumePrompt, RETURNING_NOTE, WORK_BRANCH } from "@/lib/prompts";
 import { logEntry, uid, updateProject, useConnectedAgents } from "@/lib/store";
 import type { Project } from "@/lib/types";
 import { AgentPicker } from "./AgentPicker";
 import { AgentSetup } from "./AgentSetup";
 import { ChatLink } from "./ChatLink";
 import { CommitReply } from "./CommitReply";
+import { ReviewBranch, usePendingWork } from "./ReviewBranch";
 import { SessionControls } from "./SessionControls";
 import { toast } from "./Toaster";
 
@@ -98,10 +99,14 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
   const handoffIssues = linked && activity && (project.handoff || activity.totalCommits) ? checkHandoff(project.handoff, activity.commits, activity.tree) : [];
   // The AI picked while the current one's work wasn't on GitHub yet.
   const [heldId, setHeldId] = useState<string>();
-  const nothingLanded = linked && !!current && activity?.totalCommits === 0;
+  const pending = usePendingWork(linked ? project.github!.repo : undefined);
+  const unmerged = pending.work?.ahead ?? 0;
+  const nothingLanded = linked && !!current && activity?.totalCommits === 0 && !unmerged;
+  // Switching now would leave the next AI without the latest work.
+  const blocked = nothingLanded || unmerged > 0;
 
   function pick(next: Agent) {
-    if (nothingLanded && heldId !== next.id) setHeldId(next.id);
+    if (blocked && heldId !== next.id) setHeldId(next.id);
     else switchTo(next);
   }
 
@@ -117,7 +122,7 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
       activity,
       activity?.tree,
       next.prefill && !chat ? PREFILL_MAX : undefined,
-      handoffIssues,
+      unmerged ? [...handoffIssues, `${unmerged} commit(s) on the "${WORK_BRANCH}" branch are not merged into the default branch yet.`] : handoffIssues,
     );
     if (chat) prompt = RETURNING_NOTE + prompt;
     // A ?q= link would start a new conversation, so an earlier chat is opened as is and you paste.
@@ -171,6 +176,7 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
   else if (!user) status = "Connect GitHub so autoswitch can see what the last AI did.";
   else if (error) status = <span className="text-danger">{error}</span>;
   else if (!activity) status = "Checking GitHub…";
+  else if (unmerged) status = "AI work is waiting for your review below.";
   else if (!current) status = "Ready to resume from the latest HANDOFF.md.";
   else if (activity.totalCommits === 0) {
     status =
@@ -232,6 +238,31 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
           })}
         </div>
 
+        {pending.work && (
+          <ReviewBranch
+            repo={project.github!.repo}
+            work={pending.work}
+            onMerged={() => {
+              pending.refresh();
+              refresh(true);
+            }}
+          />
+        )}
+        {pending.error && <p className="mt-3 text-sm text-danger">Couldn&apos;t check the review branch: {pending.error}</p>}
+
+        {heldId && unmerged > 0 && (
+          <div role="alert" className="mt-4 rounded-2xl border border-lane bg-lane-soft p-4">
+            <p className="font-semibold">Review and merge the waiting work first, or {getAgent(heldId).name} may not see it.</p>
+            <div className="mt-3 flex flex-wrap gap-4 text-sm font-semibold">
+              <button type="button" onClick={() => switchTo(getAgent(heldId))} className="text-danger hover:underline">
+                Switch to {getAgent(heldId).name} without merging
+              </button>
+              <button type="button" onClick={() => setHeldId(undefined)} className="text-muted hover:text-ink">
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
         {heldId && nothingLanded && (
           <div role="alert" className="mt-4 rounded-2xl border border-lane bg-lane-soft p-4">
             <p className="font-semibold">
@@ -257,7 +288,7 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
             </div>
           </div>
         )}
-        {heldId && !nothingLanded && activity && (
+        {heldId && !blocked && activity && (
           <p role="status" className="mt-4 text-sm font-semibold">
             {current?.name}&apos;s work is on GitHub. Click {getAgent(heldId).name} to switch.
           </p>

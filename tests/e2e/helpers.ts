@@ -8,8 +8,8 @@ type Repo = { files: Record<string, string>; log: { message: string; files: stri
 
 export const repo = async (name: string): Promise<Repo | undefined> => (await (await fetch(`${FAKE}/_state`)).json())[`tester/${name}`];
 export const record = async (name: string) => JSON.parse((await repo(name))?.files[RECORD] ?? "null");
-export const editRepo = (name: string, path: string, content: string, message: string) =>
-  fetch(`${FAKE}/_edit`, { method: "POST", body: JSON.stringify({ repo: `tester/${name}`, path, content, message }) });
+export const editRepo = (name: string, path: string, content: string, message: string, branch?: string) =>
+  fetch(`${FAKE}/_edit`, { method: "POST", body: JSON.stringify({ repo: `tester/${name}`, path, content, message, branch }) });
 
 export const stored = (page: Page): Promise<Project> => page.evaluate(() => JSON.parse(localStorage.getItem("autoswitch.projects.v1")!)[0]);
 export const sessions = async (page: Page) => (await stored(page)).sessions.filter((s) => !s.removed);

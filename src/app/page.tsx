@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useRef } from "react";
 import { getAgent } from "@/lib/agents";
 import { importProjects, useHydrated, useProjects } from "@/lib/store";
+import { parseBackup } from "@/lib/backup";
 import { download } from "@/lib/handoff";
-import type { Project } from "@/lib/types";
 import { OpenFromGitHub } from "@/components/OpenFromGitHub";
 import { toast } from "@/components/Toaster";
 
@@ -27,12 +27,20 @@ export default function Home() {
     const f = e.target.files?.[0];
     if (!f) return;
     try {
-      const list = JSON.parse(await f.text()) as Project[];
-      if (!Array.isArray(list)) throw new Error();
+      let list = parseBackup(await f.text());
+      const replaced = list.filter((p) => projects.some((x) => x.id === p.id)).map((p) => p.name);
+      if (replaced.length && !confirm(`This replaces what's in this browser for: ${replaced.join(", ")}. Continue?`)) {
+        e.target.value = "";
+        return;
+      }
+      const repos = [...new Set(list.flatMap((p) => (p.github ? [p.github.repo] : [])))];
+      if (repos.length && !confirm(`This backup links to these repos:\n\n${repos.join("\n")}\n\nOK links them with auto-sync off. Cancel imports without any link.`)) {
+        list = list.map((p) => ({ ...p, github: undefined }));
+      }
       importProjects(list);
       toast(`Imported ${list.length} project${list.length === 1 ? "" : "s"}`);
-    } catch {
-      toast("That file isn't an autoswitch backup");
+    } catch (err) {
+      toast((err as Error).message);
     }
     e.target.value = "";
   }

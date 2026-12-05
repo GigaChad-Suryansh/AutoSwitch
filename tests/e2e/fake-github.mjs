@@ -25,6 +25,19 @@ function move(repo, id) {
   repo.commits.unshift(id);
 }
 
+const files = (id) => trees[commits[id].tree];
+
+/** Commits reachable from `head` that the default branch doesn't have, newest first, and where they split off. */
+function ahead(repo, head) {
+  const list = [];
+  let c = head;
+  while (c && !repo.commits.includes(c) && !repo.merged?.includes(c)) {
+    list.push(c);
+    c = commits[c].parent;
+  }
+  return { list, base: c };
+}
+
 const add = (repo, files, message) => move(repo, makeCommit(files, message, repo.head, repo.files));
 
 createServer((req, res) => {
@@ -47,7 +60,11 @@ createServer((req, res) => {
     }
     if (path === "/_edit") {
       const r = repos[body.repo];
-      add(r, { ...r.files, [body.path]: body.content }, body.message);
+      if (!body.branch) add(r, { ...r.files, [body.path]: body.content }, body.message);
+      else {
+        const from = r.branches[body.branch] ?? r.head;
+        r.branches[body.branch] = makeCommit({ ...files(from), [body.path]: body.content }, body.message, from, files(from));
+      }
       return send({});
     }
 
@@ -58,7 +75,7 @@ createServer((req, res) => {
     if (path === "/user/repos") {
       const name = `tester/${body.name}`;
       if (repos[name]) return send({ message: "name already exists" }, 422);
-      repos[name] = { files: {}, commits: [] };
+      repos[name] = { files: {}, commits: [], branches: {} };
       add(repos[name], { "README.md": "new" }, "Initial commit");
       return send({ full_name: name, html_url: `https://github.com/${name}`, private: false });
     }
@@ -76,7 +93,35 @@ createServer((req, res) => {
       if (!(file in repo.files)) return missing();
       return send({ content: Buffer.from(repo.files[file]).toString("base64"), sha: sha(repo.files[file]), encoding: "base64" });
     }
-    if (rest.startsWith("/git/ref/")) return send({ object: { sha: repo.head } });
+    if (rest.startsWith("/git/ref/heads/")) {
+      const branch = rest.slice("/git/ref/heads/".length);
+      const head = branch === "main" ? repo.head : repo.branches[branch];
+      return head ? send({ object: { sha: head } }) : missing();
+    }
+    if ((x = rest.match(/^\/compare\/main\.\.\.(\w+)$/))) {
+      const { list, base } = ahead(repo, x[1]);
+      const before = files(base);
+      const after = files(x[1]);
+      const changed = Object.keys(after).filter((k) => after[k] !== before[k]);
+      return send({
+        ahead_by: list.length,
+        html_url: "https://github.com/compare",
+        commits: [...list].reverse().map(info),
+        files: changed.map((filename) => {
+          const added = after[filename].split("\n").filter(Boolean);
+          return { filename, status: filename in before ? "modified" : "added", additions: added.length, deletions: 0, patch: added.map((l) => `+${l}`).join("\n") };
+        }),
+      });
+    }
+    if (rest === "/merges") {
+      const { list, base } = ahead(repo, body.head);
+      const next = { ...repo.files };
+      for (const [k, v] of Object.entries(files(body.head))) if (v !== files(base)[k]) next[k] = v;
+      add(repo, next, body.commit_message);
+      // A real merge commit makes the branch's commits part of the default branch.
+      repo.merged = [...(repo.merged ?? []), ...list];
+      return send({}, 201);
+    }
     if (rest === "/git/blobs") {
       blobs[sha(body.content)] = body.content;
       return send({ sha: sha(body.content) });
