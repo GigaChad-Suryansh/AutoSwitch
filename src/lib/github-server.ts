@@ -93,9 +93,10 @@ export async function withToken(fn: (token: string) => Promise<unknown>) {
 
 type FileOut = { content: string; sha: string; tooLarge?: boolean } | null;
 
-export async function readFile(token: string, repo: string, path: string): Promise<FileOut> {
+export async function readFile(token: string, repo: string, path: string, ref?: string): Promise<FileOut> {
   try {
-    const f = await gh<{ content: string; sha: string; encoding: string }>(token, `/repos/${repo}/contents/${encPath(path)}`);
+    const query = ref ? `?ref=${encodeURIComponent(ref)}` : "";
+    const f = await gh<{ content: string; sha: string; encoding: string }>(token, `/repos/${repo}/contents/${encPath(path)}${query}`);
     // Over 1 MB, GitHub leaves the content out.
     if (f.encoding !== "base64") return { content: "", sha: f.sha, tooLarge: true };
     return { content: Buffer.from(f.content, "base64").toString("utf8"), sha: f.sha };
@@ -106,28 +107,47 @@ export async function readFile(token: string, repo: string, path: string): Promi
   }
 }
 
+const MAX_ATTEMPTS = 4;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const notFastForward = (e: unknown) => e instanceof GitHubError && e.status === 422 && /fast.?forward/i.test(e.message);
+
+/** Throws 409 if any file differs from the version the caller reviewed (`expect`: path → blob sha, null = didn't exist). */
+async function assertUnchanged(token: string, repo: string, files: { path: string }[], expect: Record<string, string | null>, ref?: string) {
+  for (const f of files) {
+    const now = await readFile(token, repo, f.path, ref);
+    if ((now?.sha ?? null) !== (expect[f.path] ?? null)) {
+      throw new GitHubError(409, `${f.path} changed on GitHub since you reviewed it. Check the new comparison, then commit.`);
+    }
+  }
+}
+
 /**
  * Commits several files in ONE commit using the Git Data API.
  * Falls back to one-commit-per-file (Contents API) for an empty repo.
  * Returns each file's new blob sha.
+ *
+ * Two writers can race: both read the branch tip, and the second update is refused as "not a fast forward".
+ * Each attempt re-reads the tip, re-checks `expect` against that same tip, and builds the commit on top of it,
+ * so changes to other files made in between are kept and a real clash on these files still stops with a 409.
  */
 export async function commitFiles(
   token: string,
   repo: string,
   files: { path: string; content: string }[],
   message: string,
+  expect?: Record<string, string | null>,
 ): Promise<{ shas: Record<string, string>; commitUrl?: string }> {
   const info = await gh<{ default_branch: string }>(token, `/repos/${repo}`);
   const branch = info.default_branch;
+  const refPath = `/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`;
 
-  let head: { object: { sha: string } } | null = null;
-  try {
-    head = await gh(token, `/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`);
-  } catch (e) {
-    if (!(e instanceof GitHubError && (e.status === 404 || e.status === 409))) throw e;
-  }
+  let head = await gh<{ object: { sha: string } }>(token, refPath).catch((e) => {
+    if (e instanceof GitHubError && (e.status === 404 || e.status === 409)) return null;
+    throw e;
+  });
 
   if (!head) {
+    if (expect) await assertUnchanged(token, repo, files, expect);
     const shas: Record<string, string> = {};
     for (const f of files) {
       const r = await gh<{ content: { sha: string } }>(token, `/repos/${repo}/contents/${encPath(f.path)}`, {
@@ -139,7 +159,7 @@ export async function commitFiles(
     return { shas };
   }
 
-  const parent = await gh<{ tree: { sha: string } }>(token, `/repos/${repo}/git/commits/${head.object.sha}`);
+  // Blobs are addressed by content, so they are made once and reused by every attempt.
   const shas: Record<string, string> = {};
   const tree = [];
   for (const f of files) {
@@ -150,18 +170,30 @@ export async function commitFiles(
     shas[f.path] = blob.sha;
     tree.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
   }
-  const newTree = await gh<{ sha: string }>(token, `/repos/${repo}/git/trees`, {
-    method: "POST",
-    body: JSON.stringify({ base_tree: parent.tree.sha, tree }),
-  });
-  if (newTree.sha === parent.tree.sha) return { shas }; // nothing changed
-  const commit = await gh<{ sha: string; html_url: string }>(token, `/repos/${repo}/git/commits`, {
-    method: "POST",
-    body: JSON.stringify({ message, tree: newTree.sha, parents: [head.object.sha] }),
-  });
-  await gh(token, `/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`, {
-    method: "PATCH",
-    body: JSON.stringify({ sha: commit.sha }),
-  });
-  return { shas, commitUrl: commit.html_url };
+
+  for (let attempt = 1; ; attempt++) {
+    if (expect) await assertUnchanged(token, repo, files, expect, head.object.sha);
+    const parent = await gh<{ tree: { sha: string } }>(token, `/repos/${repo}/git/commits/${head.object.sha}`);
+    const newTree = await gh<{ sha: string }>(token, `/repos/${repo}/git/trees`, {
+      method: "POST",
+      body: JSON.stringify({ base_tree: parent.tree.sha, tree }),
+    });
+    if (newTree.sha === parent.tree.sha) return { shas }; // nothing changed
+    const commit = await gh<{ sha: string; html_url: string }>(token, `/repos/${repo}/git/commits`, {
+      method: "POST",
+      body: JSON.stringify({ message, tree: newTree.sha, parents: [head.object.sha] }),
+    });
+    try {
+      await gh(token, `/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ sha: commit.sha }),
+      });
+      return { shas, commitUrl: commit.html_url };
+    } catch (e) {
+      if (!notFastForward(e)) throw e;
+      if (attempt >= MAX_ATTEMPTS) throw new GitHubError(409, "GitHub kept changing while saving, so nothing was committed. Try again.");
+      await sleep(40 * attempt + Math.random() * 120); // spread out writers that collided
+      head = await gh<{ object: { sha: string } }>(token, refPath);
+    }
+  }
 }
