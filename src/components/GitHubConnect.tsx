@@ -1,14 +1,20 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { connectWithToken, disconnectGitHub, signInUrl, useGitHub } from "@/lib/github-client";
+import { needsSignIn, safeReturnPath } from "@/lib/security";
 import { toast } from "./Toaster";
 
-let openFn: (() => void) | null = null;
+let openFn: ((back?: string) => void) | null = null;
 /** Opens the "Connect GitHub" dialog from anywhere. */
 export function openConnectDialog() {
   openFn?.();
+}
+
+/** Opens the dialog and, once signed in, goes to `back` (a path on this site). */
+export function openSignInThen(back: string) {
+  openFn?.(back);
 }
 
 const TOKEN_URL = "https://github.com/settings/tokens/new?scopes=repo&description=autoswitch";
@@ -24,6 +30,8 @@ export function GitHubMark({ size = 16 }: { size?: number }) {
 export function GitHubButton() {
   const { loaded, user } = useGitHub();
   const [menu, setMenu] = useState(false);
+  const pathname = usePathname();
+  const router = useRouter();
 
   useEffect(() => {
     const err = new URLSearchParams(window.location.search).get("github_error");
@@ -32,6 +40,15 @@ export function GitHubButton() {
       window.history.replaceState(null, "", window.location.pathname);
     }
   }, []);
+
+  // Sent here from a page that needs a sign-in: ask for it, then carry on to that page.
+  useEffect(() => {
+    if (!loaded || user) return;
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("connect") !== "1") return;
+    window.history.replaceState(null, "", window.location.pathname);
+    openSignInThen(safeReturnPath(q.get("back")));
+  }, [loaded, user]);
 
   if (!loaded) return <span className="h-9 w-9" />;
 
@@ -73,6 +90,7 @@ export function GitHubButton() {
               await disconnectGitHub();
               setMenu(false);
               toast("Disconnected from GitHub");
+              if (needsSignIn(pathname)) router.push("/");
             }}
             className="w-full rounded-xl px-3 py-2 text-left text-sm font-semibold text-danger hover:bg-paper"
           >
@@ -87,16 +105,19 @@ export function GitHubButton() {
 function ConnectDialog() {
   const ref = useRef<HTMLDialogElement>(null);
   const pathname = usePathname();
+  const router = useRouter();
   const { oauthEnabled } = useGitHub();
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [showToken, setShowToken] = useState(false);
+  const [back, setBack] = useState<string | null>(null);
 
   useEffect(() => {
-    openFn = () => {
+    openFn = (to) => {
       setError("");
       setToken("");
+      setBack(to ? safeReturnPath(to) : null);
       ref.current?.showModal();
     };
     return () => {
@@ -112,6 +133,7 @@ function ConnectDialog() {
       const u = await connectWithToken(token);
       ref.current?.close();
       toast(`Connected to GitHub as ${u.login}`);
+      if (back && back !== pathname) router.push(back);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -154,12 +176,15 @@ function ConnectDialog() {
   return (
     <dialog
       ref={ref}
+      aria-labelledby="connect-github-title"
       onClick={(e) => e.target === ref.current && ref.current?.close()}
       className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-3xl border border-line bg-surface p-0 text-ink backdrop:bg-ink/40"
     >
       <div className="p-6 sm:p-8">
         <div className="flex items-start justify-between gap-4">
-          <h2 className="font-display text-2xl font-semibold">Connect GitHub</h2>
+          <h2 id="connect-github-title" className="font-display text-2xl font-semibold">
+            Connect GitHub
+          </h2>
           <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="text-2xl leading-none text-muted hover:text-ink">
             ×
           </button>
@@ -180,7 +205,7 @@ function ConnectDialog() {
         {oauthEnabled ? (
           <>
             <a
-              href={signInUrl(pathname)}
+              href={signInUrl(back ?? pathname)}
               className="mt-6 flex items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 font-semibold text-paper hover:opacity-90"
             >
               <GitHubMark size={18} />

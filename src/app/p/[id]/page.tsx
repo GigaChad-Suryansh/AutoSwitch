@@ -12,6 +12,7 @@ import { CommitReply } from "@/components/CommitReply";
 import { RepoPanel } from "@/components/RepoPanel";
 import { toast } from "@/components/Toaster";
 import { getAgent, type Agent } from "@/lib/agents";
+import { useRequireGitHub } from "@/lib/github-client";
 import { savedChat } from "@/lib/chats";
 import { shownSessions } from "@/lib/sessions";
 import { download, handoffSummary, mergeRoadmap, roadmapMarkdown } from "@/lib/handoff";
@@ -31,6 +32,7 @@ function ProjectPage() {
   const { id } = useParams<{ id: string }>();
   const project = useProject(id);
   const hydrated = useHydrated();
+  useRequireGitHub(); // an expired sign-in sends you back to the home page to sign in again
   const params = useSearchParams();
   const started = params.get("started") === "1";
   const opened = params.get("opened") === "1";

@@ -29,6 +29,19 @@ export function isCrossSite(headers: Headers) {
   }
 }
 
+/** Name of the httpOnly cookie that holds the GitHub token. */
+export const TOKEN_COOKIE = "as_gh_token";
+
+/** Pages that only make sense signed in: starting a project and working on one. */
+export function needsSignIn(pathname: string) {
+  return pathname === "/new" || pathname.startsWith("/new/") || pathname === "/p" || pathname.startsWith("/p/");
+}
+
+/** Where a signed-out visitor to a protected page is sent: the home page, with the sign-in dialog open. */
+export function signInRedirect(pathname: string, search = "") {
+  return `/?connect=1&back=${encodeURIComponent(safeReturnPath(pathname + search))}`;
+}
+
 /** Where to send someone after sign-in: only ever a page on this site. */
 export function safeReturnPath(back: string | null | undefined) {
   if (!back) return "/";

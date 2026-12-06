@@ -5,9 +5,9 @@ import { useEffect, useState } from "react";
 import { AgentPicker } from "@/components/AgentPicker";
 import { AgentSetup } from "@/components/AgentSetup";
 import { copyAndOpen } from "@/components/CopyOpen";
-import { GitHubMark, openConnectDialog } from "@/components/GitHubConnect";
+import { GitHubMark, openConnectDialog, openSignInThen } from "@/components/GitHubConnect";
 import { getAgent, workMode } from "@/lib/agents";
-import { createRepo, listRepos, parseRepo, slugify, useGitHub, type RepoSummary } from "@/lib/github-client";
+import { createRepo, listRepos, parseRepo, slugify, useRequireGitHub, type RepoSummary } from "@/lib/github-client";
 import { kickoffPrompt } from "@/lib/prompts";
 import { addProject, logEntry, readConnectedAgents, uid } from "@/lib/store";
 import { findSecrets } from "@/lib/secrets";
@@ -21,7 +21,7 @@ type RepoChoice = "create" | "existing" | "none";
 
 export default function NewProject() {
   const router = useRouter();
-  const { loaded, user } = useGitHub();
+  const { loaded, user } = useRequireGitHub();
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
   const [stack, setStack] = useState("");
@@ -52,6 +52,10 @@ export default function NewProject() {
 
   async function start(e: React.FormEvent) {
     e.preventDefault();
+    if (!user) {
+      openSignInThen("/new");
+      return;
+    }
     if (!name.trim()) {
       setError("Give the project a name to start it.");
       return;
