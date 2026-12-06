@@ -1,6 +1,6 @@
 "use client";
 
-import { commitFiles, readFiles } from "./github-client";
+import { ApiError, commitFiles, readFiles } from "./github-client";
 import { roadmapMarkdown } from "./handoff";
 import { applyRecord, parseRecord, RECORD_PATH, recordOf, serializeRecord, type ProjectRecord } from "./record";
 import { findSecrets } from "./secrets";
@@ -123,62 +123,97 @@ export async function pullProject(p: Project, opts: { force?: boolean } = {}): P
 /** Marks a commit as autoswitch's own, so it isn't counted as the AI's work. */
 const own = (message: string) => (message.endsWith("(autoswitch)") ? message : `${message} (autoswitch)`);
 
+/** GitHub's HANDOFF.md or ROADMAP.md changed since this page last pulled, so pushing would overwrite it. */
+export class PushConflict extends Error {
+  constructor(public paths: string[]) {
+    super(`${paths.join(" and ")} changed on GitHub since this page last pulled it.`);
+  }
+}
+
+const MAX_PUSH_ATTEMPTS = 3;
+
 /**
  * Commits whatever needs pushing in one commit: the project record (merged with GitHub's copy first),
  * plus HANDOFF.md and ROADMAP.md if they have local changes or `all` is set.
  * Leaving unchanged files out means a history-only push never overwrites an AI's newer handoff.
+ *
+ * Nothing is overwritten without being seen: each file is committed only if GitHub still has the version this
+ * page last pulled or pushed. If the project record changed meanwhile (another device), it is merged and the push
+ * is tried again. If HANDOFF.md or ROADMAP.md changed, a PushConflict is thrown, unless `overwrite` says to keep ours.
  */
-export async function pushProject(p: Project, opts: { all?: boolean } = {}) {
+export async function pushProject(p: Project, opts: { all?: boolean; overwrite?: boolean } = {}) {
   if (!p.github) return;
   const repo = p.github.repo;
-  const m = (await readFiles(repo, [RECORD_PATH])).files[RECORD_PATH];
-  const remote = m ? parseRecord(m.content) : null;
-  if (m && !remote) throw new Error(`${RECORD_PATH} in the repo can't be read. Fix or delete it on GitHub, then push again.`);
 
-  const cur = readProject(p.id) ?? p;
-  const gh = cur.github;
-  if (!gh || gh.repo !== repo) return;
-  const takeDetails = !!m && m.sha !== gh.metaSha;
-  const merged = remote ? applyRecord(cur, remote, takeDetails) : cur;
-  const record = recordOf(merged);
-  const recordText = serializeRecord(record);
-  const withContent = !!opts.all || isContentDirty(cur);
-  const withRecord = !remote || recordText !== serializeRecord(remote);
+  for (let attempt = 1; ; attempt++) {
+    const { files: remoteFiles } = await readFiles(repo, [RECORD_PATH, HANDOFF_PATH, ROADMAP_PATH]);
+    const m = remoteFiles[RECORD_PATH];
+    const remote = m ? parseRecord(m.content) : null;
+    if (m && !remote) throw new Error(`${RECORD_PATH} in the repo can't be read. Fix or delete it on GitHub, then push again.`);
 
-  const files: { path: string; content: string }[] = [];
-  if (withContent) {
-    if (merged.handoff.trim()) files.push({ path: HANDOFF_PATH, content: merged.handoff.trim() + "\n" });
-    files.push({ path: ROADMAP_PATH, content: roadmapMarkdown(merged) });
+    const cur = readProject(p.id) ?? p;
+    const gh = cur.github;
+    if (!gh || gh.repo !== repo) return;
+    const takeDetails = !!m && m.sha !== gh.metaSha;
+    const merged = remote ? applyRecord(cur, remote, takeDetails) : cur;
+    const record = recordOf(merged);
+    const recordText = serializeRecord(record);
+    const withContent = !!opts.all || isContentDirty(cur);
+    const withRecord = !remote || recordText !== serializeRecord(remote);
+
+    const files: { path: string; content: string }[] = [];
+    if (withContent) {
+      if (merged.handoff.trim()) files.push({ path: HANDOFF_PATH, content: merged.handoff.trim() + "\n" });
+      files.push({ path: ROADMAP_PATH, content: roadmapMarkdown(merged) });
+    }
+    if (withRecord) files.push({ path: RECORD_PATH, content: recordText });
+
+    // Auto-sync has no review step, so refuse to publish anything that looks like a key.
+    for (const file of files) {
+      const [secret] = findSecrets(file.content);
+      if (secret) throw new Error(`Not pushed: ${file.path} line ${secret.line} looks like ${secret.kind}. Remove it, then push again.`);
+    }
+
+    // A file that still exists on GitHub in a version we haven't seen would be overwritten: stop and let the caller decide.
+    // (A file deleted on GitHub is simply recreated; that overwrites nothing.)
+    const changedOnGitHub = [HANDOFF_PATH, ROADMAP_PATH].filter((path) => {
+      const there = remoteFiles[path];
+      const seenSha = path === HANDOFF_PATH ? gh.handoffSha : gh.roadmapSha;
+      return files.some((f) => f.path === path) && !!there && !opts.overwrite && there.sha !== seenSha;
+    });
+    if (changedOnGitHub.length) throw new PushConflict(changedOnGitHub);
+    // The commit then only goes through if GitHub still has exactly what we just looked at.
+    const expect = Object.fromEntries(files.map((f) => [f.path, remoteFiles[f.path]?.sha ?? null]));
+
+    const message = withContent ? gh.pendingMessage || "Update HANDOFF.md and ROADMAP.md" : "Update project history";
+    let res: Awaited<ReturnType<typeof commitFiles>> | undefined;
+    try {
+      res = files.length ? await commitFiles(repo, files, own(message), expect) : undefined;
+    } catch (e) {
+      // A file changed between reading it and committing: look again (merging the record) before giving up.
+      if (e instanceof ApiError && e.status === 409 && attempt < MAX_PUSH_ATTEMPTS) continue;
+      throw e;
+    }
+
+    updateProject(p.id, (x) => {
+      if (x.github?.repo !== repo) return x;
+      const next = remote ? applyRecord(x, remote, takeDetails) : x;
+      return {
+        ...next,
+        github: {
+          ...next.github!,
+          handoffSha: res?.shas[HANDOFF_PATH] ?? (opts.overwrite ? (remoteFiles[HANDOFF_PATH]?.sha ?? x.github.handoffSha) : x.github.handoffSha),
+          roadmapSha: res?.shas[ROADMAP_PATH] ?? (opts.overwrite ? (remoteFiles[ROADMAP_PATH]?.sha ?? x.github.roadmapSha) : x.github.roadmapSha),
+          metaSha: res?.shas[RECORD_PATH] ?? m?.sha,
+          metaSig: recordSig(record),
+          syncedSig: withContent ? contentSig(merged) : x.github.syncedSig,
+          lastSyncedAt: Date.now(),
+          pendingMessage: withContent ? undefined : x.github.pendingMessage,
+        },
+      };
+    });
+    return res;
   }
-  if (withRecord) files.push({ path: RECORD_PATH, content: recordText });
-
-  // Auto-sync has no review step, so refuse to publish anything that looks like a key.
-  for (const file of files) {
-    const [secret] = findSecrets(file.content);
-    if (secret) throw new Error(`Not pushed: ${file.path} line ${secret.line} looks like ${secret.kind}. Remove it, then push again.`);
-  }
-
-  const message = withContent ? gh.pendingMessage || "Update HANDOFF.md and ROADMAP.md" : "Update project history";
-  const res = files.length ? await commitFiles(repo, files, own(message)) : undefined;
-
-  updateProject(p.id, (x) => {
-    if (x.github?.repo !== repo) return x;
-    const next = remote ? applyRecord(x, remote, takeDetails) : x;
-    return {
-      ...next,
-      github: {
-        ...next.github!,
-        handoffSha: res?.shas[HANDOFF_PATH] ?? x.github.handoffSha,
-        roadmapSha: res?.shas[ROADMAP_PATH] ?? x.github.roadmapSha,
-        metaSha: res?.shas[RECORD_PATH] ?? m?.sha,
-        metaSig: recordSig(record),
-        syncedSig: withContent ? contentSig(merged) : x.github.syncedSig,
-        lastSyncedAt: Date.now(),
-        pendingMessage: withContent ? undefined : x.github.pendingMessage,
-      },
-    };
-  });
-  return res;
 }
 
 /** Brings a project from its repo into this browser. Returns the local project id. */

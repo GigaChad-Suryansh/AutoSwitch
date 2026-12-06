@@ -59,6 +59,16 @@ export function useGitHub(): Status {
   );
 }
 
+/** A failed call to our own API, with the HTTP status so callers can tell "changed on GitHub" (409) from other failures. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, {
     ...init,
@@ -68,7 +78,7 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
     if (r.status === 401) set({ user: null, signedOut: true });
-    throw new Error(d.error ?? `GitHub request failed (${r.status})`);
+    throw new ApiError(d.error ?? `GitHub request failed (${r.status})`, r.status);
   }
   return d as T;
 }

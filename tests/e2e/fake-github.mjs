@@ -60,10 +60,16 @@ createServer((req, res) => {
     }
     if (path === "/_edit") {
       const r = repos[body.repo];
-      if (!body.branch) add(r, { ...r.files, [body.path]: body.content }, body.message);
+      // `delete: true` removes the file instead of setting its content.
+      const edit = (before) => {
+        const next = { ...before, [body.path]: body.content };
+        if (body.delete) delete next[body.path];
+        return next;
+      };
+      if (!body.branch) add(r, edit(r.files), body.message);
       else {
         const from = r.branches[body.branch] ?? r.head;
-        r.branches[body.branch] = makeCommit({ ...files(from), [body.path]: body.content }, body.message, from, files(from));
+        r.branches[body.branch] = makeCommit(edit(files(from)), body.message, from, files(from));
       }
       return send({});
     }

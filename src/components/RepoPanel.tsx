@@ -11,7 +11,7 @@ import {
   type CommitSummary,
   type RepoSummary,
 } from "@/lib/github-client";
-import { contentSig, isContentDirty, isDirty, pullProject, pushProject, repoSeedFiles, ROADMAP_PATH, syncKey } from "@/lib/sync";
+import { contentSig, isContentDirty, isDirty, PushConflict, pullProject, pushProject, repoSeedFiles, ROADMAP_PATH, syncKey } from "@/lib/sync";
 import { logEntry, updateProject } from "@/lib/store";
 import type { Project } from "@/lib/types";
 import { GitHubMark, openConnectDialog } from "./GitHubConnect";
@@ -238,26 +238,35 @@ function Synced({ project }: { project: Project }) {
   );
 
   const push = useCallback(
-    async (quiet = false) => {
+    async (quiet = false, overwrite = false) => {
       if (busy.current) return;
       busy.current = true;
       setState("pushing");
       setError("");
+      let clash = false;
       try {
         // Auto pushes send only what changed; a click sends HANDOFF.md and ROADMAP.md too.
-        await pushProject(latest.current, { all: !quiet });
+        // `overwrite` is only for "Keep mine and push it", after you've seen the conflict.
+        await pushProject(latest.current, { all: !quiet, overwrite });
         setConflict(false);
         setState("idle");
         if (!quiet) toast("Pushed to GitHub");
         loadCommits();
       } catch (e) {
-        setError((e as Error).message);
-        setState("error");
+        if (e instanceof PushConflict) {
+          // GitHub has a newer HANDOFF.md or ROADMAP.md. Nothing was pushed: pull to take it, or ask which to keep.
+          clash = true;
+          setState("idle");
+        } else {
+          setError((e as Error).message);
+          setState("error");
+        }
       } finally {
         busy.current = false;
       }
+      if (clash) await pull(false, true);
     },
-    [loadCommits],
+    [loadCommits, pull],
   );
 
   // Pull when the page opens, when you come back to this tab (e.g. from Grok), and every minute while visible.
@@ -350,7 +359,7 @@ function Synced({ project }: { project: Project }) {
             <button type="button" onClick={() => pull(true)} className="rounded-full bg-ink px-4 py-2 text-sm font-semibold text-paper">
               Use GitHub&apos;s version
             </button>
-            <button type="button" onClick={() => push(false)} className="text-sm font-semibold text-baton hover:underline">
+            <button type="button" onClick={() => push(false, true)} className="text-sm font-semibold text-baton hover:underline">
               Keep mine and push it
             </button>
           </div>
