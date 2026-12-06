@@ -32,14 +32,7 @@ export async function PUT(req: NextRequest) {
       throw new GitHubError(400, "Send 1–10 files");
     }
     const files = body.files.map((f) => ({ path: checkPath(f.path), content: String(f.content) }));
-    if (body.expect) {
-      for (const f of files) {
-        const now = await readFile(token, repo, f.path);
-        if ((now?.sha ?? null) !== (body.expect[f.path] ?? null)) {
-          throw new GitHubError(409, `${f.path} changed on GitHub since you reviewed it. Check the new comparison, then commit.`);
-        }
-      }
-    }
-    return commitFiles(token, repo, files, (body.message || "Update project files").slice(0, 200));
+    // `expect` is checked inside commitFiles, against the same branch tip the commit is built on.
+    return commitFiles(token, repo, files, (body.message || "Update project files").slice(0, 200), body.expect);
   });
 }
