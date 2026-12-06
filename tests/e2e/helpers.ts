@@ -11,6 +11,9 @@ export const record = async (name: string) => JSON.parse((await repo(name))?.fil
 export const editRepo = (name: string, path: string, content: string, message: string, branch?: string) =>
   fetch(`${FAKE}/_edit`, { method: "POST", body: JSON.stringify({ repo: `tester/${name}`, path, content, message, branch }) });
 
+export const deleteInRepo = (name: string, path: string, message: string) =>
+  fetch(`${FAKE}/_edit`, { method: "POST", body: JSON.stringify({ repo: `tester/${name}`, path, message, delete: true }) });
+
 export const stored = (page: Page): Promise<Project> => page.evaluate(() => JSON.parse(localStorage.getItem("autoswitch.projects.v1")!)[0]);
 export const sessions = async (page: Page) => (await stored(page)).sessions.filter((s) => !s.removed);
 
