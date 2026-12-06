@@ -1,12 +1,12 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { isRepoName } from "./security";
+import { isRepoName, TOKEN_COOKIE } from "./security";
 
 // Server-side GitHub helpers. The user's token lives in an httpOnly cookie,
 // so browser JavaScript never sees it; every GitHub call goes through /api/github/*.
 
-export const TOKEN_COOKIE = "as_gh_token";
+export { TOKEN_COOKIE };
 export const API = process.env.GITHUB_API_URL ?? "https://api.github.com";
 export const WEB = process.env.GITHUB_WEB_URL ?? "https://github.com";
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+import { signInRedirect } from "./security";
 
 // Browser-side GitHub access. Talks only to our own /api routes;
 // the token itself stays in an httpOnly cookie on the server.
@@ -10,9 +11,11 @@ export type RepoSummary = { fullName: string; url: string; private: boolean; des
 export type CommitSummary = { sha: string; url: string; message: string; author: string; date: string };
 export type RepoFile = { content: string; sha: string; tooLarge?: boolean } | null;
 
-type Status = { loaded: boolean; user: GitHubUser | null; oauthEnabled: boolean };
+// `signedOut` is true only when the server answered and said nobody is signed in,
+// so a failed request never looks like a sign-out.
+type Status = { loaded: boolean; user: GitHubUser | null; oauthEnabled: boolean; signedOut: boolean };
 
-let status: Status = { loaded: false, user: null, oauthEnabled: false };
+let status: Status = { loaded: false, user: null, oauthEnabled: false, signedOut: false };
 const SERVER: Status = status;
 const listeners = new Set<() => void>();
 let started = false;
@@ -26,10 +29,19 @@ export async function refreshGitHub() {
   try {
     const r = await fetch("/api/auth/status", { cache: "no-store" });
     const d = await r.json();
-    set({ loaded: true, user: d.user, oauthEnabled: d.oauthEnabled });
+    set({ loaded: true, user: d.user, oauthEnabled: d.oauthEnabled, signedOut: !d.user });
   } catch {
-    set({ loaded: true, user: null });
+    set({ loaded: true, user: null, signedOut: false });
   }
+}
+
+/** For pages that need a sign-in: if the session has expired, go back to the home page and ask again. */
+export function useRequireGitHub() {
+  const gh = useGitHub();
+  useEffect(() => {
+    if (gh.signedOut) window.location.replace(signInRedirect(window.location.pathname, window.location.search));
+  }, [gh.signedOut]);
+  return gh;
 }
 
 export function useGitHub(): Status {
@@ -55,7 +67,7 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
-    if (r.status === 401) set({ user: null });
+    if (r.status === 401) set({ user: null, signedOut: true });
     throw new Error(d.error ?? `GitHub request failed (${r.status})`);
   }
   return d as T;
@@ -65,13 +77,13 @@ export const signInUrl = (back: string) => `/api/auth/github/login?back=${encode
 
 export async function connectWithToken(token: string) {
   const user = await api<GitHubUser>("/api/auth/token", { method: "POST", body: JSON.stringify({ token }) });
-  set({ user });
+  set({ user, signedOut: false });
   return user;
 }
 
 export async function disconnectGitHub() {
   await fetch("/api/auth/logout", { method: "POST" });
-  set({ user: null });
+  set({ user: null, signedOut: false });
 }
 
 export const listRepos = () => api<RepoSummary[]>("/api/github/repos");

@@ -6,6 +6,7 @@ import { getAgent } from "@/lib/agents";
 import { importProjects, useHydrated, useProjects } from "@/lib/store";
 import { parseBackup } from "@/lib/backup";
 import { download } from "@/lib/handoff";
+import { NewProjectLink } from "@/components/NewProjectLink";
 import { OpenFromGitHub } from "@/components/OpenFromGitHub";
 import { toast } from "@/components/Toaster";
 
@@ -75,9 +76,9 @@ export default function Home() {
           ))}
         </ol>
         <div className="mt-10 flex flex-wrap items-center gap-4">
-          <Link href="/new" className="rounded-full bg-baton px-6 py-3 font-semibold text-baton-ink hover:opacity-90">
+          <NewProjectLink className="rounded-full bg-baton px-6 py-3 font-semibold text-baton-ink hover:opacity-90">
             Start your first project
-          </Link>
+          </NewProjectLink>
           <button type="button" onClick={() => fileRef.current?.click()} className="text-sm font-semibold text-muted hover:text-ink">
             Import a backup
           </button>

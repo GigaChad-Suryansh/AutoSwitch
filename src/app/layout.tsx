@@ -5,6 +5,7 @@ import "./globals.css";
 import { Toaster } from "@/components/Toaster";
 import { Logo } from "@/components/Logo";
 import { GitHubButton } from "@/components/GitHubConnect";
+import { NewProjectLink } from "@/components/NewProjectLink";
 import { ThemeSelect } from "@/components/ThemeSelect";
 import { THEME_SCRIPT } from "@/lib/theme";
 
@@ -28,12 +29,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <div className="flex items-center gap-1.5 sm:gap-3">
               <ThemeSelect />
               <GitHubButton />
-              <Link
-                href="/new"
-                className="whitespace-nowrap rounded-full bg-baton px-4 py-2 text-sm font-semibold text-baton-ink hover:opacity-90"
-              >
+              <NewProjectLink className="whitespace-nowrap rounded-full bg-baton px-4 py-2 text-sm font-semibold text-baton-ink hover:opacity-90">
                 New project
-              </Link>
+              </NewProjectLink>
             </div>
           </div>
         </header>
