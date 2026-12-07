@@ -135,6 +135,8 @@ export type Activity = {
   commits: { sha: string; url: string; message: string; date: string; files: string[] }[];
   totalCommits: number;
   handoffUpdated: boolean;
+  /** Commits on the default branch that autoswitch didn't make and that didn't arrive through a merge. */
+  directPushes: { sha: string; url: string; message: string; date: string; files: string[] }[];
   tree: { paths: string[]; truncated: boolean };
   checkedAt: number;
 };

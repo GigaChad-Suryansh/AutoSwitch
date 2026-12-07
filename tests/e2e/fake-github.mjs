@@ -150,7 +150,7 @@ createServer((req, res) => {
       const since = url.searchParams.get("since");
       return send(repo.commits.filter((c) => !since || commits[c].date >= since).map(info));
     }
-    if ((x = rest.match(/^\/commits\/(\w+)/))) return send({ files: commits[x[1]].changed.map((filename) => ({ filename })) });
+    if ((x = rest.match(/^\/commits\/(\w+)/))) return send({ files: commits[x[1]].changed.map((filename) => ({ filename })), parents: commits[x[1]].parent ? [{ sha: commits[x[1]].parent }] : [] });
     return missing();
   });
 }).listen(Number(process.env.FAKE_GITHUB_PORT ?? 4599));

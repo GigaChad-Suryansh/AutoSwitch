@@ -41,6 +41,16 @@ export const WORK_BRANCH = "autoswitch";
 
 const reviewsPushes = (p: Project) => !p.github?.directPush;
 
+/** First line of a prompt for an AI that can push: the review-branch rule is the first thing it reads. */
+const branchBanner = (p: Project, mode: WorkMode) =>
+  mode === "push" && reviewsPushes(p)
+    ? `IMPORTANT: never push to the default branch. Commit only to the "${WORK_BRANCH}" branch, or stop and tell me.\n\n`
+    : "";
+
+/** Asks the AI to say, up front, which branch it will use, so a wrong plan shows before any commit. */
+const branchCheck = (p: Project, mode: WorkMode) =>
+  mode === "push" && reviewsPushes(p) ? ` Name your branch ("${WORK_BRANCH}").` : "";
+
 const FILE_FORMAT = `Give every file you create or change as a FILE block, with its full contents (never "rest unchanged"):
 
 FILE: path/to/file.ext
@@ -87,7 +97,7 @@ function memoryFiles(mode: WorkMode) {
 function workRules(mode: WorkMode, repo: string, review: boolean) {
   if (mode === "push") {
     const where = review
-      ? `- Never commit to the default branch. Work on the "${WORK_BRANCH}" branch (create it from the default branch if missing, and bring it up to date first). I review and merge it.
+      ? `- Never push to the default branch, even for small fixes. Work only on the "${WORK_BRANCH}" branch (create it from the default branch if missing, and bring it up to date first). I review and merge it.
 - After each step, commit and push to that branch with a clear message. Don't just reply with code.`
       : "- After each step, commit and push your changes to the default branch with a clear commit message. Don't just reply with code.";
     return `You're connected to GitHub with write access. Work directly in ${repo}:
@@ -104,7 +114,7 @@ ${UNTRUSTED_RULE}
 /** First message for the very first AI on a new project. */
 export function kickoffPrompt(p: Project, agent: Agent, mode: WorkMode) {
   const repo = repoUrl(p) || "the repo";
-  return `You are ${agent.name}, and you're the first AI working on a new project. Other AIs will take over when my usage limit runs out, so the project's memory lives in the GitHub repo, not in this chat.
+  return `${branchBanner(p, mode)}You are ${agent.name}, and you're the first AI working on a new project. Other AIs will take over when my usage limit runs out, so the project's memory lives in the GitHub repo, not in this chat.
 
 ${projectBlock(p)}
 ${roadmapBlock(p)}
@@ -116,7 +126,7 @@ ${workRules(mode, repo, reviewsPushes(p))}
 HANDOFF.md format:
 ${HANDOFF_FORMAT}
 
-Begin with step 1.`;
+Begin with step 1.${branchCheck(p, mode)}`;
 }
 
 /** Sent to the current AI just before its limit runs out. */
@@ -147,11 +157,11 @@ ${VERIFY_RULE}
 - Don't redo finished work, and don't change anything under "Decisions made" in HANDOFF.md.
 - Work in small steps.
 ${workRules(mode, repo, reviewsPushes(p))}`;
-  const finish = `First, reply with a 3-line summary of where we are and what you'll do next. Then wait for my "go".`;
+  const finish = `First, reply with a 3-line summary of where we are and what you'll do next.${branchCheck(p, mode)} Then wait for my "go".`;
 
   if (mode !== "paste") {
     // Short prompt: the AI reads the state straight from GitHub.
-    return `${intro}
+    return `${branchBanner(p, mode)}${intro}
 
 ${projectBlock(p)}
 
@@ -243,7 +253,7 @@ export function autoResumePrompt(
   const repo = repoUrl(p) || "the repo";
   const build = (n: number, withFiles: boolean, goalMax: number) => {
     const goal = p.goal.length > goalMax ? p.goal.slice(0, goalMax) + "…" : p.goal;
-    return `You are ${next.name}, taking over "${p.name}"${from ? ` from ${from.name}` : ""} because its usage limit ran out.
+    return `${branchBanner(p, mode)}You are ${next.name}, taking over "${p.name}"${from ? ` from ${from.name}` : ""} because its usage limit ran out.
 
 Repo: ${repo}${goal ? `\nGoal: ${goal}` : ""}${p.stack ? `\nStack: ${p.stack}` : ""}
 
@@ -257,7 +267,7 @@ ${VERIFY_RULE}
 - Work in small steps.
 ${workRules(mode, repo, reviewsPushes(p)).replace("(where the project stands, format below)", "(where the project stands; keep its existing sections)")}
 
-First reply with a 3-line summary of where we are and what you'll do next, then wait for my "go".`;
+First reply with a 3-line summary of where we are and what you'll do next.${branchCheck(p, mode)} Then wait for my "go".`;
   };
 
   const attempts: [number, boolean, number][] = [

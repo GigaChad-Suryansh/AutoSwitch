@@ -13,6 +13,7 @@ import { AgentPicker } from "./AgentPicker";
 import { AgentSetup } from "./AgentSetup";
 import { ChatLink } from "./ChatLink";
 import { CommitReply } from "./CommitReply";
+import { DirectPushWarning } from "./DirectPushWarning";
 import { ReviewBranch, usePendingWork } from "./ReviewBranch";
 import { SessionControls } from "./SessionControls";
 import { toast } from "./Toaster";
@@ -213,6 +214,10 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
             </ul>
             <p className="mt-2 text-muted">The next AI is told to check this against the code.</p>
           </div>
+        )}
+
+        {linked && !project.github?.directPush && !!activity?.directPushes?.length && (
+          <DirectPushWarning repo={project.github!.repo} commits={activity.directPushes} />
         )}
 
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
