@@ -24,8 +24,8 @@ test("auto-sync never overwrites an AI's newer file; it asks which to keep", asy
 
   await page.getByRole("button", { name: "Use GitHub's version" }).click();
   await expect(banner(page)).toBeHidden();
-  await expect(page.getByText("AI step")).toBeVisible();
-  await expect(page.getByText("my step")).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "AI step" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "my step" })).toHaveCount(0);
   expect((await repo(name))!.files[ROADMAP]).toBe(aiRoadmap(name));
 });
 
@@ -50,7 +50,7 @@ test("'Push now' with nothing changed here takes GitHub's newer file instead of 
   await editRepo(name, ROADMAP, aiRoadmap(name), "AI work");
 
   await page.getByRole("button", { name: "Push now" }).click();
-  await expect(page.getByText("AI step")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "AI step" })).toBeVisible();
   expect((await repo(name))!.files[ROADMAP]).toBe(aiRoadmap(name));
   await expect(page.getByText("Sync failed")).toHaveCount(0);
 });
