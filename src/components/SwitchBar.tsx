@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AGENTS, getAgent, openUrl, PREFILL_MAX, workMode, type Agent } from "@/lib/agents";
 import { repoActivity, useGitHub, type Activity } from "@/lib/github-client";
 import { shownSessions } from "@/lib/sessions";
+import { projectBrain } from "@/lib/brain";
 import { checkHandoff } from "@/lib/verify";
 import { chatFields, savedChat } from "@/lib/chats";
 import { autoResumePrompt, RETURNING_NOTE, WORK_BRANCH } from "@/lib/prompts";
@@ -14,6 +15,7 @@ import { AgentSetup } from "./AgentSetup";
 import { ChatLink } from "./ChatLink";
 import { CommitReply } from "./CommitReply";
 import { DirectPushWarning } from "./DirectPushWarning";
+import { ProjectBrain } from "./ProjectBrain";
 import { ReviewBranch, usePendingWork } from "./ReviewBranch";
 import { SessionControls } from "./SessionControls";
 import { toast } from "./Toaster";
@@ -105,6 +107,13 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
   const nothingLanded = linked && !!current && activity?.totalCommits === 0 && !unmerged;
   // Switching now would leave the next AI without the latest work.
   const blocked = nothingLanded || unmerged > 0;
+  const brain = projectBrain(project, {
+    now: Date.now(),
+    activity: linked ? activity : undefined,
+    unmerged: linked ? unmerged : undefined,
+    handoffIssues,
+    reviewOn: !project.github?.directPush,
+  });
 
   function pick(next: Agent) {
     if (blocked && heldId !== next.id) setHeldId(next.id);
@@ -203,6 +212,8 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
             {status}
           </p>
         </div>
+
+        <ProjectBrain brain={brain} />
 
         {handoffIssues.length > 0 && (
           <div className="mt-4 rounded-2xl bg-lane-soft p-4 text-sm" aria-label="Handoff check" role="group">

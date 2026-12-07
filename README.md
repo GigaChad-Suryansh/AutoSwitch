@@ -107,5 +107,6 @@ src/
 - [x] Phase 2: GitHub sign-in, create/link repos, two-way HANDOFF/ROADMAP sync, per-AI GitHub setup, commit AI replies
 - [x] Phase 2.5: one-click switching from GitHub activity, prompts carried in the link
 - [x] Project record in the repo: open a project from GitHub on any device
+- [x] Phase 2: project brain: where the project stands, what to do next, time per AI (rules over your own data, no AI calls)
 - [ ] Terminal tool (`npx autoswitch`)
 - [ ] Phase 3: optional API mode (Gemini, Groq, OpenRouter free tiers) for automatic switching on rate limits
