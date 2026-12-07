@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
+import { findDirectPushes } from "@/lib/direct-pushes";
 import { checkRepo, gh, GitHubError, withToken } from "@/lib/github-server";
 
 type GhCommit = { sha: string; html_url: string; commit: { message: string; author: { date: string } } };
-type GhCommitDetail = { files?: { filename: string; status: string }[] };
+type GhCommitDetail = { files?: { filename: string; status: string }[]; parents?: { sha: string }[] };
 
 const SKIP = /(^|\/)(node_modules|\.git|\.autoswitch|\.next|dist|build|out|coverage|\.venv|__pycache__)(\/|$)/;
 
@@ -28,23 +29,37 @@ export async function GET(req: NextRequest) {
       if (!(e instanceof GitHubError && e.status === 409)) throw e; // 409 = empty repo
     }
 
-    // Files touched by each commit (one request per commit, newest 12 only).
-    const commits = await Promise.all(
+    // Files touched by each commit (one request per commit, newest 12 only), and each commit's parents.
+    const details = await Promise.all(
       list.slice(0, 12).map(async (c) => {
         let files: string[] = [];
+        let parents: string[] = [];
         try {
           const d = await gh<GhCommitDetail>(token, `/repos/${repo}/commits/${c.sha}`);
           files = (d.files ?? []).map((f) => f.filename);
+          parents = (d.parents ?? []).map((x) => x.sha);
         } catch {}
-        return {
-          sha: c.sha.slice(0, 7),
-          url: c.html_url,
-          message: c.commit.message.split("\n")[0].slice(0, 200),
-          date: c.commit.author.date,
-          files,
-        };
+        return { c, files, parents };
       }),
     );
+    const commits = details.map(({ c, files }) => ({
+      sha: c.sha.slice(0, 7),
+      url: c.html_url,
+      message: c.commit.message.split("\n")[0].slice(0, 200),
+      date: c.commit.author.date,
+      files,
+    }));
+
+    // Work that came in through a merge is the reviewed route, so it isn't a direct push.
+    const mergedIn = new Set<string>();
+    for (const d of details.filter((x) => x.parents.length > 1).slice(0, 3)) {
+      try {
+        const cmp = await gh<{ commits: { sha: string }[] }>(token, `/repos/${repo}/compare/${d.parents[0]}...${d.parents[1]}`);
+        for (const x of cmp.commits) mergedIn.add(x.sha);
+      } catch {}
+    }
+    const direct = new Set(findDirectPushes(details.map((d) => ({ sha: d.c.sha, message: d.c.commit.message, parents: d.parents })), mergedIn));
+    const directPushes = commits.filter((_, i) => direct.has(details[i].c.sha));
 
     let paths: string[] = [];
     let truncated = false;
@@ -64,6 +79,7 @@ export async function GET(req: NextRequest) {
       commits,
       totalCommits: list.length,
       handoffUpdated: commits.some((c) => c.files.includes("HANDOFF.md")),
+      directPushes,
       tree: { paths, truncated },
       checkedAt: Date.now(),
     };

@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { withTrailer } from "./direct-pushes";
 import { isRepoName, TOKEN_COOKIE } from "./security";
 
 // Server-side GitHub helpers. The user's token lives in an httpOnly cookie,
@@ -137,6 +138,7 @@ export async function commitFiles(
   message: string,
   expect?: Record<string, string | null>,
 ): Promise<{ shas: Record<string, string>; commitUrl?: string }> {
+  message = withTrailer(message); // marks the commit as autoswitch's own, so it is never reported as an AI's direct push
   const info = await gh<{ default_branch: string }>(token, `/repos/${repo}`);
   const branch = info.default_branch;
   const refPath = `/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`;

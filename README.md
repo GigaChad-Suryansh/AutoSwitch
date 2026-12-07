@@ -29,7 +29,7 @@ Clicked the wrong AI? **Undo switch** removes that session and carries on with t
 
 Before committing an AI's reply you see a line-by-line comparison, with a warning if a file would mostly disappear or contains a "rest unchanged" placeholder. autoswitch also checks `HANDOFF.md` against recent commits and the file list, and tells the next AI to verify it. See [SECURITY.md](SECURITY.md) and the app's `/privacy` page.
 
-AIs that can push are asked to work on an `autoswitch` branch. The project page shows what's waiting, and you merge it after reviewing (turn off *Review AI pushes first* to let them push directly). Commits and auto-sync are checked for things that look like keys, and imported backups are validated and start with auto-sync off.
+AIs that can push are asked to work on an `autoswitch` branch. The project page shows what's waiting, and you merge it after reviewing (turn off *Review AI pushes first* to let them push directly). This is a request, not a lock: if an AI pushes to the default branch anyway, the project page warns you about those commits so you can review or revert them. Commits and auto-sync are checked for things that look like keys, and imported backups are validated and start with auto-sync off.
 
 `HANDOFF.md` and `ROADMAP.md` are synced both ways: autoswitch pulls when you open the project or return to the tab, and pushes a moment after you change something. If both sides changed, it asks which version to keep.
 
