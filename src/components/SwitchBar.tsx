@@ -5,6 +5,7 @@ import { AGENTS, getAgent, openUrl, PREFILL_MAX, workMode, type Agent } from "@/
 import { repoActivity, useGitHub, type Activity } from "@/lib/github-client";
 import { shownSessions } from "@/lib/sessions";
 import { projectBrain } from "@/lib/brain";
+import { classifyTask, recommend, TASK_LABEL } from "@/lib/recommend";
 import { checkHandoff } from "@/lib/verify";
 import { chatFields, savedChat } from "@/lib/chats";
 import { autoResumePrompt, RETURNING_NOTE, WORK_BRANCH } from "@/lib/prompts";
@@ -114,6 +115,16 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
     handoffIssues,
     reviewOn: !project.github?.directPush,
   });
+
+  const task = classifyTask(brain.nextTask?.text);
+  const ranked = recommend({
+    task,
+    agents: choices.map((a) => ({ id: a.id, mode: workMode(a, connectedAgents.includes(a.id), !!project.github) })),
+    sessions: project.sessions,
+    now: Date.now(),
+  });
+  const top = brain.nextTask ? ranked[0] : undefined;
+  const limited = new Map(ranked.map((r) => [r.agentId, r.limitedHoursAgo]));
 
   function pick(next: Agent) {
     if (blocked && heldId !== next.id) setHeldId(next.id);
@@ -231,9 +242,19 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
           <DirectPushWarning repo={project.github!.repo} commits={activity.directPushes} />
         )}
 
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {top && (
+          <p className="mt-4 text-sm">
+            <span className="font-semibold">
+              Suggested for {TASK_LABEL[task]}: {getAgent(top.agentId).name}.
+            </span>{" "}
+            <span className="text-muted">{top.reasons.join(", ")}.</span>
+          </p>
+        )}
+
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {choices.map((a) => {
             const mode = workMode(a, connectedAgents.includes(a.id), !!project.github);
+            const hours = limited.get(a.id);
             const hint = savedChat(project.sessions, a) ? "Back to your chat, paste" : a.prefill ? "Opens with the prompt" : "Opens, you paste";
             const title = mode === "paste" && a.github.read ? `Connect GitHub in ${a.name} for a shorter prompt` : undefined;
             return (
@@ -246,8 +267,12 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
               >
                 <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: a.color }} />
                 <span className="min-w-0">
-                  <span className="block font-semibold leading-tight group-hover:text-baton">{a.name}</span>
+                  <span className="block font-semibold leading-tight group-hover:text-baton">
+                    {a.name}
+                    {top?.agentId === a.id && <span className="ml-1.5 rounded-full bg-baton px-1.5 py-0.5 align-middle text-[10px] font-semibold text-white">Suggested</span>}
+                  </span>
                   <span className="block text-xs text-muted">{hint}</span>
+                  {hours !== undefined && <span className="block text-xs text-muted">Left {hours} h ago, may be limited</span>}
                 </span>
               </button>
             );

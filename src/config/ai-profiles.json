@@ -1,0 +1,15 @@
+{
+  "reviewed": "2026-12-07",
+  "note": "Rough starting points from each AI's general reputation, not benchmarks, and AIs change often. Scores run 1 (weak) to 5 (strong). Edit them to match your own experience; autoswitch checks this file when it builds.",
+  "coolDownHours": 5,
+  "agents": {
+    "claude": { "build": 5, "debug": 5, "refactor": 5, "ui": 4, "test": 4, "docs": 4, "plan": 5 },
+    "chatgpt": { "build": 4, "debug": 4, "refactor": 4, "ui": 4, "test": 4, "docs": 5, "plan": 4 },
+    "gemini": { "build": 4, "debug": 4, "refactor": 3, "ui": 4, "test": 3, "docs": 4, "plan": 4 },
+    "grok": { "build": 3, "debug": 3, "refactor": 3, "ui": 3, "test": 3, "docs": 3, "plan": 3 },
+    "deepseek": { "build": 4, "debug": 4, "refactor": 3, "ui": 2, "test": 3, "docs": 3, "plan": 3 },
+    "lechat": { "build": 3, "debug": 3, "refactor": 3, "ui": 3, "test": 3, "docs": 3, "plan": 3 },
+    "copilot": { "build": 3, "debug": 3, "refactor": 3, "ui": 3, "test": 3, "docs": 3, "plan": 3 },
+    "perplexity": { "build": 2, "debug": 2, "refactor": 2, "ui": 2, "test": 2, "docs": 3, "plan": 5 }
+  }
+}
