@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createProject, device, editRepo, uniqueName } from "./helpers";
+import { addStep, createProject, device, editRepo, uniqueName } from "./helpers";
 
 const warning = (page: Page) => page.getByRole("alert", { name: "Pushed to the default branch" });
 
@@ -26,8 +26,7 @@ test("autoswitch's own pushes never trigger the warning", async ({ browser }) =>
   const name = uniqueName("own");
   const page = await device(browser);
   await createProject(page, name);
-  await page.getByLabel("New roadmap step").fill("a step");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await addStep(page, "a step");
   await page.getByRole("button", { name: "Push now" }).click();
   await expect(page.getByText(/Synced/)).toBeVisible();
   await page.reload();

@@ -260,6 +260,7 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
             return (
               <button
                 key={a.id}
+                data-agent={a.id}
                 type="button"
                 onClick={() => pick(a)}
                 title={title}
