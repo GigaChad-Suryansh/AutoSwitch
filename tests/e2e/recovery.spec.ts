@@ -1,14 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createProject, deleteInRepo, device, editRepo, repo, uniqueName } from "./helpers";
+import { addStep, createProject, openTab, deleteInRepo, device, editRepo, repo, uniqueName } from "./helpers";
 
 const ROADMAP = "ROADMAP.md";
 const aiRoadmap = (name: string) => `# ROADMAP — ${name}\n\n- [ ] AI step\n`;
 const banner = (page: Page) => page.getByText(/GitHub has a newer HANDOFF.md or ROADMAP.md, and this page has changes too/);
-
-async function addStep(page: Page, text: string) {
-  await page.getByLabel("New roadmap step").fill(text);
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-}
 
 test("auto-sync never overwrites an AI's newer file; it asks which to keep", async ({ browser }) => {
   const name = uniqueName("clash");
@@ -24,8 +19,10 @@ test("auto-sync never overwrites an AI's newer file; it asks which to keep", asy
 
   await page.getByRole("button", { name: "Use GitHub's version" }).click();
   await expect(banner(page)).toBeHidden();
+  await openTab(page, "Roadmap & history");
   await expect(page.getByRole("checkbox", { name: "AI step" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "my step" })).toHaveCount(0);
+  await openTab(page, "Tree");
   expect((await repo(name))!.files[ROADMAP]).toBe(aiRoadmap(name));
 });
 
@@ -50,7 +47,9 @@ test("'Push now' with nothing changed here takes GitHub's newer file instead of 
   await editRepo(name, ROADMAP, aiRoadmap(name), "AI work");
 
   await page.getByRole("button", { name: "Push now" }).click();
+  await openTab(page, "Roadmap & history");
   await expect(page.getByRole("checkbox", { name: "AI step" })).toBeVisible();
+  await openTab(page, "Tree");
   expect((await repo(name))!.files[ROADMAP]).toBe(aiRoadmap(name));
   await expect(page.getByText("Sync failed")).toHaveCount(0);
 });

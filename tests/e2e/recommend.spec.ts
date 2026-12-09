@@ -1,10 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { createProject, device, uniqueName } from "./helpers";
-
-async function addStep(page: Page, text: string) {
-  await page.getByLabel("New roadmap step").fill(text);
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-}
+import { expect, test } from "@playwright/test";
+import { addStep, createProject, device, tickStep, uniqueName } from "./helpers";
 
 test("suggests one AI for the next roadmap step, and follows the step", async ({ browser }) => {
   const page = await device(browser);
@@ -14,7 +9,7 @@ test("suggests one AI for the next roadmap step, and follows the step", async ({
   await expect(page.getByText(/Suggested for fixing a bug:/)).toBeVisible();
   await expect(page.getByText("Suggested", { exact: true })).toHaveCount(1);
 
-  await page.getByRole("checkbox", { name: "Fix the login bug" }).check();
+  await tickStep(page, "Fix the login bug");
   await addStep(page, "Write tests for login");
   await expect(page.getByText(/Suggested for writing tests:/)).toBeVisible();
 });

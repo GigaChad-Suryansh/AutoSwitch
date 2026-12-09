@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { copy, copyAndOpen } from "@/components/CopyOpen";
-import { RelayTrack } from "@/components/RelayTrack";
+import { ProjectTree } from "@/components/ProjectTree";
 import { SwitchDialog } from "@/components/SwitchDialog";
 import { SwitchBar } from "@/components/SwitchBar";
 import { useWorkMode } from "@/components/AgentSetup";
@@ -19,6 +19,12 @@ import { download, handoffSummary, mergeRoadmap, roadmapMarkdown } from "@/lib/h
 import { kickoffPrompt, resumePrompt } from "@/lib/prompts";
 import { deleteProject, logEntry, uid, updateProject, useHydrated, useProject } from "@/lib/store";
 import type { Project } from "@/lib/types";
+
+type Tab = "tree" | "details";
+const TABS: { id: Tab; label: string }[] = [
+  { id: "tree", label: "Tree" },
+  { id: "details", label: "Roadmap & history" },
+];
 
 export default function Page() {
   return (
@@ -37,6 +43,15 @@ function ProjectPage() {
   const started = params.get("started") === "1";
   const opened = params.get("opened") === "1";
   const [switching, setSwitching] = useState(false);
+  const [tab, setTab] = useState<Tab>(params.get("tab") === "details" ? "details" : "tree");
+
+  function chooseTab(t: Tab) {
+    setTab(t);
+    const u = new URL(window.location.href);
+    if (t === "tree") u.searchParams.delete("tab");
+    else u.searchParams.set("tab", t);
+    window.history.replaceState(null, "", u);
+  }
 
   if (!hydrated) return null;
   if (!project) {
@@ -71,30 +86,54 @@ function ProjectPage() {
         </div>
       </header>
 
-      {started && agent && shownSessions(project.sessions).length === 1 && <StartedBanner project={project} agent={agent} opened={opened} />}
-
-      <section className="mt-10" aria-labelledby="relay">
-        <h2 id="relay" className="sr-only">
-          Relay
-        </h2>
-        <RelayTrack sessions={project.sessions} />
-        {agent && <ReopenLink project={project} agent={agent} />}
-        <SwitchBar project={project} onAdvanced={() => setSwitching(true)} />
-      </section>
-
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1.15fr_1fr]">
-        {/* Remount when a handoff first arrives (e.g. from the switch dialog) so it leaves edit mode. */}
-        <HandoffPanel key={project.handoff ? "has-handoff" : "no-handoff"} project={project} />
-        <RoadmapPanel project={project} />
+      <div role="tablist" aria-label="Project views" className="mt-8 flex gap-1 border-b border-line">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={`tab-${t.id}`}
+            aria-selected={tab === t.id}
+            aria-controls={`panel-${t.id}`}
+            onClick={() => chooseTab(t.id)}
+            className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold ${tab === t.id ? "border-baton text-baton" : "border-transparent text-muted hover:text-ink"}`}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      <RepoPanel project={project} />
+      {tab === "tree" ? (
+        <div role="tabpanel" id="panel-tree" aria-labelledby="tab-tree">
+          {started && agent && shownSessions(project.sessions).length === 1 && <StartedBanner project={project} agent={agent} opened={opened} />}
 
-      <CommitReply project={project} agentName={agent?.name} />
+          <ProjectTree name={project.name} sessions={project.sessions} />
 
-      <LogPanel project={project} />
+          <section className="mt-6" aria-labelledby="relay">
+            <h2 id="relay" className="sr-only">
+              Switch AI
+            </h2>
+            {agent && <ReopenLink project={project} agent={agent} />}
+            <SwitchBar project={project} onAdvanced={() => setSwitching(true)} />
+          </section>
 
-      <DangerZone project={project} />
+          <RepoPanel project={project} />
+
+          <CommitReply project={project} agentName={agent?.name} />
+        </div>
+      ) : (
+        <div role="tabpanel" id="panel-details" aria-labelledby="tab-details">
+          <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1.15fr_1fr]">
+            {/* Remount when a handoff first arrives (e.g. from the switch dialog) so it leaves edit mode. */}
+            <HandoffPanel key={project.handoff ? "has-handoff" : "no-handoff"} project={project} />
+            <RoadmapPanel project={project} />
+          </div>
+
+          <LogPanel project={project} />
+
+          <DangerZone project={project} />
+        </div>
+      )}
 
       <SwitchDialog project={project} open={switching} onClose={() => setSwitching(false)} />
     </div>

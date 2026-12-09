@@ -1,12 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createProject, device, editRepo, uniqueName } from "./helpers";
+import { addStep, createProject, device, editRepo, tickStep, uniqueName } from "./helpers";
 
 const brain = (page: Page) => page.getByRole("region", { name: "Project brain" });
-
-async function addStep(page: Page, text: string) {
-  await page.getByLabel("New roadmap step").fill(text);
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-}
 
 test("the brain follows the roadmap: empty, then progress, then next step", async ({ browser }) => {
   const page = await device(browser);
@@ -20,12 +15,12 @@ test("the brain follows the roadmap: empty, then progress, then next step", asyn
   await expect(brain(page)).toContainText("Just starting, 0 of 2 steps done");
   await expect(brain(page)).toContainText("Next up: Build the login page");
 
-  await page.getByRole("checkbox", { name: "Build the login page" }).check();
+  await tickStep(page, "Build the login page");
   await expect(brain(page)).toContainText("Building, 1 of 2 steps done");
   await expect(brain(page)).toContainText("Next up: Build the logout page");
   await expect(brain(page).getByRole("progressbar", { name: "Project progress" })).toHaveAttribute("aria-valuenow", "50");
 
-  await page.getByRole("checkbox", { name: "Build the logout page" }).check();
+  await tickStep(page, "Build the logout page");
   await expect(brain(page)).toContainText("Roadmap complete");
   await expect(brain(page)).toContainText("Every roadmap step is done");
 });
