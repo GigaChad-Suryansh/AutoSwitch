@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { copy, copyAndOpen } from "@/components/CopyOpen";
+import { FilesTab } from "@/components/FilesTab";
 import { ProjectTree } from "@/components/ProjectTree";
 import { SwitchDialog } from "@/components/SwitchDialog";
 import { SwitchBar } from "@/components/SwitchBar";
@@ -12,6 +13,7 @@ import { CommitReply } from "@/components/CommitReply";
 import { RepoPanel } from "@/components/RepoPanel";
 import { toast } from "@/components/Toaster";
 import { getAgent, type Agent } from "@/lib/agents";
+import { forgetFiles, trackHistory, updateFileStore } from "@/lib/files";
 import { useRequireGitHub } from "@/lib/github-client";
 import { savedChat } from "@/lib/chats";
 import { shownSessions } from "@/lib/sessions";
@@ -20,10 +22,11 @@ import { kickoffPrompt, resumePrompt } from "@/lib/prompts";
 import { deleteProject, logEntry, uid, updateProject, useHydrated, useProject } from "@/lib/store";
 import type { Project } from "@/lib/types";
 
-type Tab = "tree" | "details";
+type Tab = "tree" | "details" | "files";
 const TABS: { id: Tab; label: string }[] = [
   { id: "tree", label: "Tree" },
   { id: "details", label: "Roadmap & history" },
+  { id: "files", label: "Files" },
 ];
 
 export default function Page() {
@@ -43,7 +46,15 @@ function ProjectPage() {
   const started = params.get("started") === "1";
   const opened = params.get("opened") === "1";
   const [switching, setSwitching] = useState(false);
-  const [tab, setTab] = useState<Tab>(params.get("tab") === "details" ? "details" : "tree");
+  const [tab, setTab] = useState<Tab>(params.get("tab") === "details" ? "details" : params.get("tab") === "files" ? "files" : "tree");
+
+  // Keep earlier versions of the handoff and roadmap for the Files tab, whichever tab is open.
+  useEffect(() => {
+    if (!project) return;
+    updateFileStore(project.id, (s) =>
+      trackHistory(s, { handoff: project.handoff, roadmap: roadmapMarkdown(project), steps: project.roadmap.map((r) => r.text) }, Date.now(), uid),
+    );
+  }, [project]);
 
   function chooseTab(t: Tab) {
     setTab(t);
@@ -120,6 +131,10 @@ function ProjectPage() {
           <RepoPanel project={project} />
 
           <CommitReply project={project} agentName={agent?.name} />
+        </div>
+      ) : tab === "files" ? (
+        <div role="tabpanel" id="panel-files" aria-labelledby="tab-files">
+          <FilesTab project={project} />
         </div>
       ) : (
         <div role="tabpanel" id="panel-details" aria-labelledby="tab-details">
@@ -456,6 +471,7 @@ function DangerZone({ project }: { project: Project }) {
         onClick={() => {
           if (confirm(`Delete "${project.name}" from this browser? Your GitHub repo isn't touched.`)) {
             deleteProject(project.id);
+            forgetFiles(project.id);
             router.push("/");
           }
         }}
