@@ -46,6 +46,6 @@ export async function GET(req: NextRequest) {
   if (!data.access_token) return fail(data.error_description ?? "GitHub didn't return a token.");
 
   const res = finish(NextResponse.redirect(new URL(back, req.url)));
-  setTokenCookie(res, data.access_token);
+  setTokenCookie(res, data.access_token, "oauth");
   return res;
 }

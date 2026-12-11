@@ -29,8 +29,36 @@ export function isCrossSite(headers: Headers) {
   }
 }
 
+/**
+ * Every request from the app's own pages that changes something carries this header.
+ * Another website can't add a custom header to a cross-site request without a CORS preflight,
+ * and the API never answers preflights, so a forged form or fetch is refused even if
+ * Origin and Sec-Fetch-Site are missing (old browsers, privacy extensions).
+ */
+export const CSRF_HEADER = "x-autoswitch";
+
+export function isForgeable(method: string, headers: Headers) {
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return false;
+  return isCrossSite(headers) || headers.get(CSRF_HEADER) !== "1";
+}
+
 /** Name of the httpOnly cookie that holds the GitHub token. */
 export const TOKEN_COOKIE = "as_gh_token";
+/** How the token was given: "oauth" (autoswitch can revoke it) or "pat" (only you can, on GitHub). Not secret. */
+export const KIND_COOKIE = "as_gh_kind";
+/**
+ * The token cookie lasts a week, then you sign in again. It is not extended by use, so a token copied from a
+ * stolen cookie can't be kept alive through autoswitch. Signing out revokes OAuth tokens on GitHub straight away.
+ */
+export const TOKEN_MAX_AGE = 60 * 60 * 24 * 7;
+
+/** GitHub token shapes, and anything after "Bearer"/"token", blanked out of text before it is logged. */
+export function redact(text: string) {
+  return text
+    .replace(/\b(gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{20,})/g, "[token]")
+    .replace(/\b(Bearer|token)\s+[A-Za-z0-9._\-]{10,}/gi, "$1 [token]")
+    .replace(/(access_token|client_secret|code)=([^&\s]+)/gi, "$1=[redacted]");
+}
 
 /** Pages that only make sense signed in: starting a project and working on one. */
 export function needsSignIn(pathname: string) {

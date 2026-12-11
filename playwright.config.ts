@@ -8,7 +8,8 @@ export default defineConfig({
   workers: 1,
   timeout: 90_000,
   expect: { timeout: 15_000 },
-  use: { baseURL: APP, trace: "retain-on-failure" },
+  // Same header the app sends on every API write (CSRF lock); API-only tests need it too.
+  use: { baseURL: APP, trace: "retain-on-failure", extraHTTPHeaders: { "x-autoswitch": "1" } },
   webServer: [
     { command: "node tests/e2e/fake-github.mjs", url: `${FAKE}/_state` },
     {

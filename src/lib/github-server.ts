@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { withTrailer } from "./direct-pushes";
-import { isRepoName, TOKEN_COOKIE } from "./security";
+import { isRepoName, KIND_COOKIE, redact, TOKEN_COOKIE, TOKEN_MAX_AGE } from "./security";
 
 // Server-side GitHub helpers. The user's token lives in an httpOnly cookie,
 // so browser JavaScript never sees it; every GitHub call goes through /api/github/*.
@@ -26,14 +26,46 @@ export async function getToken(): Promise<string | undefined> {
   return (await cookies()).get(TOKEN_COOKIE)?.value;
 }
 
-export function setTokenCookie(res: NextResponse, token: string) {
-  res.cookies.set(TOKEN_COOKIE, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 30,
-  });
+export function setTokenCookie(res: NextResponse, token: string, kind: "oauth" | "pat") {
+  const opts = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/", maxAge: TOKEN_MAX_AGE };
+  res.cookies.set(TOKEN_COOKIE, token, opts);
+  res.cookies.set(KIND_COOKIE, kind, opts);
+}
+
+export function clearTokenCookie(res: NextResponse) {
+  res.cookies.delete(TOKEN_COOKIE);
+  res.cookies.delete(KIND_COOKIE);
+}
+
+/**
+ * Revokes an OAuth token on GitHub, so a copy of it stops working too. Returns false when it can't:
+ * a personal access token (only its owner can delete it), or OAuth isn't configured.
+ */
+export async function revokeToken(token: string, kind: string | undefined): Promise<boolean> {
+  const id = process.env.GITHUB_CLIENT_ID;
+  const secret = process.env.GITHUB_CLIENT_SECRET;
+  if (kind !== "oauth" || !id || !secret) return false;
+  try {
+    const r = await fetch(`${API}/applications/${encodeURIComponent(id)}/token`, {
+      method: "DELETE",
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString("base64")}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ access_token: token }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    return r.status === 204 || r.status === 404; // 404: already revoked
+  } catch {
+    return false;
+  }
+}
+
+/** Logs a server error without any token, secret or OAuth code in it. */
+export function logError(where: string, e: unknown) {
+  const text = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+  console.error(`[autoswitch] ${where}: ${redact(text).slice(0, 500)}`);
 }
 
 export async function gh<T = unknown>(token: string, path: string, init: RequestInit = {}): Promise<T> {
@@ -65,6 +97,22 @@ export function checkRepo(repo: string | null): string {
   return repo;
 }
 
+type RepoInfo = { default_branch: string; archived?: boolean; permissions?: { push?: boolean; admin?: boolean } };
+
+/**
+ * Checks, before any write, that the signed-in account can push to this repo and that it isn't archived.
+ * GitHub would refuse a bad write anyway; this refuses it up front, with a clear reason, before anything is created.
+ * Returns the default branch.
+ */
+export async function requireWrite(token: string, repo: string): Promise<string> {
+  const info = await gh<RepoInfo>(token, `/repos/${repo}`);
+  if (info.archived) throw new GitHubError(403, `${repo} is archived on GitHub, so nothing can be written to it.`);
+  if (info.permissions && !info.permissions.push) {
+    throw new GitHubError(403, `Your GitHub account can read ${repo} but not write to it.`);
+  }
+  return info.default_branch;
+}
+
 export const encPath = (p: string) => p.split("/").map(encodeURIComponent).join("/");
 
 /** Runs a handler with the user's token and turns errors into JSON responses. */
@@ -85,7 +133,7 @@ export async function withToken(fn: (token: string) => Promise<unknown>) {
               : e.message;
       return NextResponse.json({ error: msg }, { status: e.status });
     }
-    console.error(e);
+    logError("GitHub call", e);
     return NextResponse.json({ error: "Couldn't reach GitHub" }, { status: 502 });
   }
 }
@@ -139,8 +187,7 @@ export async function commitFiles(
   expect?: Record<string, string | null>,
 ): Promise<{ shas: Record<string, string>; commitUrl?: string }> {
   message = withTrailer(message); // marks the commit as autoswitch's own, so it is never reported as an AI's direct push
-  const info = await gh<{ default_branch: string }>(token, `/repos/${repo}`);
-  const branch = info.default_branch;
+  const branch = await requireWrite(token, repo);
   const refPath = `/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`;
 
   let head = await gh<{ object: { sha: string } }>(token, refPath).catch((e) => {

@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { checkRepo, gh, GitHubError, withToken } from "@/lib/github-server";
+import { checkRepo, gh, GitHubError, requireWrite, withToken } from "@/lib/github-server";
 import { WORK_BRANCH } from "@/lib/prompts";
 
 type Compare = {
@@ -43,11 +43,11 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as { repo: string; head: string };
     const repo = checkRepo(body.repo);
     if (!/^[0-9a-f]{40}$/.test(body.head)) throw new GitHubError(400, "Missing the reviewed commit");
-    const info = await gh<{ default_branch: string }>(token, `/repos/${repo}`);
+    const base = await requireWrite(token, repo);
     try {
       await gh(token, `/repos/${repo}/merges`, {
         method: "POST",
-        body: JSON.stringify({ base: info.default_branch, head: body.head, commit_message: "Merge reviewed AI work (autoswitch)" }),
+        body: JSON.stringify({ base, head: body.head, commit_message: "Merge reviewed AI work (autoswitch)" }),
       });
     } catch (e) {
       if (e instanceof GitHubError && e.status === 409) {

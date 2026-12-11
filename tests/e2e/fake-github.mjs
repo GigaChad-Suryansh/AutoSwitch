@@ -93,7 +93,7 @@ createServer((req, res) => {
     const info = (c) => ({ sha: c, html_url: "", commit: { message: commits[c].message, author: { name: "tester", date: commits[c].date } } });
     let x;
 
-    if (!rest) return send({ default_branch: "main" });
+    if (!rest) return send({ default_branch: "main", archived: false, permissions: { push: true, admin: true } });
     if (rest.startsWith("/contents/")) {
       const file = rest.slice("/contents/".length);
       if (!(file in repo.files)) return missing();
