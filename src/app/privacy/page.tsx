@@ -12,7 +12,7 @@ export default function Privacy() {
       <Section title="Your GitHub token">
         <li>It is sent once to this site&apos;s server, then kept in a cookie that page scripts can&apos;t read (HttpOnly).</li>
         <li>On the live site the cookie only travels over HTTPS (Secure). It is not sent with other websites&apos; form posts or background requests (SameSite=Lax).</li>
-        <li>The cookie lasts 30 days. The server uses the token to call GitHub for you, and doesn&apos;t save it in a database.</li>
+        <li>The cookie lasts 7 days and isn&apos;t extended by use; then you sign in again. The server uses the token to call GitHub for you, never logs it, and doesn&apos;t save it in a database.</li>
         <li>
           Whoever runs this site&apos;s server handles your token while you use it. If you don&apos;t trust a copy of autoswitch, run your
           own.
@@ -67,7 +67,7 @@ export default function Privacy() {
       </Section>
 
       <Section title="Taking access back">
-        <li>Disconnect GitHub in the header to delete the cookie.</li>
+        <li>Disconnect GitHub in the header to delete the cookie. If you signed in with GitHub, the sign-in is also revoked on GitHub. A personal access token can only be deleted by you, in GitHub&apos;s settings.</li>
         <li>
           Disconnecting doesn&apos;t cancel the token itself. Delete it in your{" "}
           <a href="https://github.com/settings/tokens" target="_blank" rel="noreferrer" className="font-semibold text-baton hover:underline">

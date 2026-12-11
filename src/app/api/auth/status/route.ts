@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getToken, gh, GitHubError, oauthEnabled, TOKEN_COOKIE } from "@/lib/github-server";
+import { clearTokenCookie, getToken, gh, GitHubError, oauthEnabled } from "@/lib/github-server";
 
 // Who's signed in, and whether "Sign in with GitHub" is configured on this server.
 export async function GET() {
@@ -11,7 +11,7 @@ export async function GET() {
     return NextResponse.json({ ...base, user: { login: me.login, avatarUrl: me.avatar_url, name: me.name } });
   } catch (e) {
     const res = NextResponse.json({ ...base, user: null, expired: e instanceof GitHubError && e.status === 401 });
-    if (e instanceof GitHubError && e.status === 401) res.cookies.delete(TOKEN_COOKIE);
+    if (e instanceof GitHubError && e.status === 401) clearTokenCookie(res);
     return res;
   }
 }

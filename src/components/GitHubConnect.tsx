@@ -87,9 +87,9 @@ export function GitHubButton() {
           <button
             type="button"
             onClick={async () => {
-              await disconnectGitHub();
+              const { revoked } = await disconnectGitHub();
               setMenu(false);
-              toast("Disconnected from GitHub");
+              toast(revoked ? "Disconnected, and the sign-in was revoked on GitHub" : "Disconnected. If you used a token, delete it on GitHub too.");
               if (needsSignIn(pathname)) router.push("/");
             }}
             className="w-full rounded-xl px-3 py-2 text-left text-sm font-semibold text-danger hover:bg-paper"

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import { signInRedirect } from "./security";
+import { CSRF_HEADER, signInRedirect } from "./security";
 
 // Browser-side GitHub access. Talks only to our own /api routes;
 // the token itself stays in an httpOnly cookie on the server.
@@ -72,7 +72,7 @@ export class ApiError extends Error {
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, {
     ...init,
-    headers: init?.body ? { "Content-Type": "application/json" } : undefined,
+    headers: { [CSRF_HEADER]: "1", ...(init?.body ? { "Content-Type": "application/json" } : {}) },
     cache: "no-store",
   });
   const d = await r.json().catch(() => ({}));
@@ -91,9 +91,12 @@ export async function connectWithToken(token: string) {
   return user;
 }
 
-export async function disconnectGitHub() {
-  await fetch("/api/auth/logout", { method: "POST" });
+/** Signs out. `revoked` is false for a personal access token: only you can delete that, on GitHub. */
+export async function disconnectGitHub(): Promise<{ revoked: boolean }> {
+  const r = await fetch("/api/auth/logout", { method: "POST", headers: { [CSRF_HEADER]: "1" } });
   set({ user: null, signedOut: false });
+  const d = await r.json().catch(() => ({}));
+  return { revoked: d.revoked === true };
 }
 
 export const listRepos = () => api<RepoSummary[]>("/api/github/repos");
