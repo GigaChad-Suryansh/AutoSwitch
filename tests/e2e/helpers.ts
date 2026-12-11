@@ -75,7 +75,7 @@ export async function pull(page: Page) {
   await page.getByRole("button", { name: "Pull from GitHub" }).click();
 }
 
-export const openTab = (page: Page, name: "Tree" | "Roadmap & history") => page.getByRole("tab", { name }).click();
+export const openTab = (page: Page, name: "Tree" | "Roadmap & history" | "Files") => page.getByRole("tab", { name }).click();
 
 /** The roadmap, notes and handoff live on the second tab; these go there and come back to the tree. */
 export async function addNote(page: Page, text: string) {
