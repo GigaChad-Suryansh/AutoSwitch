@@ -1,14 +1,14 @@
 import { expect, test } from "@playwright/test";
-import { addStep, createProject, device, openTab, uniqueName } from "./helpers";
+import { addStep, createProject, device, editRepo, openTab, uniqueName } from "./helpers";
 
 const folder = (page: import("@playwright/test").Page, title: string) => page.getByRole("button", { name: new RegExp(`^${title}, \\d+ items?$`) });
 
-test("the Files tab shows three folders, with counts", async ({ browser }) => {
+test("the Files tab shows the folders, with counts", async ({ browser }) => {
   const page = await device(browser);
   await createProject(page, uniqueName("files"));
   await openTab(page, "Files");
 
-  await expect(page.getByRole("list", { name: "Folders" }).getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByRole("list", { name: "Folders" }).getByRole("listitem")).toHaveCount(4); // the three folders, and the repo's own
   await expect(folder(page, "My Files")).toHaveAccessibleName("My Files, 0 items");
   await expect(folder(page, "Archives")).toHaveAccessibleName("Archives, 0 items");
   await expect(folder(page, "Project docs")).toBeVisible();
@@ -76,4 +76,27 @@ test("archives the handoff each time it changes", async ({ browser }) => {
   await folder(page, "Archives").click();
   await page.getByRole("button", { name: "View HANDOFF.md" }).click();
   await expect(page.getByRole("tabpanel").locator("pre")).toContainText("version one");
+});
+
+test("browses the repo's files from GitHub, grouped, and reads one on demand", async ({ browser }) => {
+  const name = uniqueName("repo");
+  const page = await device(browser);
+  await createProject(page, name);
+  await editRepo(name, "src/app.ts", "export const answer = 42;\n", "Add app");
+  await openTab(page, "Files");
+
+  await expect(folder(page, "GitHub repo")).toHaveAccessibleName(/^GitHub repo, \d+ items?$/);
+  await folder(page, "GitHub repo").click();
+  await expect(page.getByText("Top level")).toBeVisible();
+  await expect(page.getByText("src/", { exact: false }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "View ROADMAP.md" }).click();
+  await expect(page.getByRole("tabpanel").locator("pre")).toContainText("ROADMAP");
+
+  await page.getByLabel("Filter repo files").fill("app.ts");
+  await expect(page.getByRole("button", { name: "View src/app.ts" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "View ROADMAP.md" })).toHaveCount(0);
+  await page.getByRole("button", { name: "View src/app.ts" }).click();
+  await expect(page.getByRole("tabpanel").locator("pre")).toContainText("answer = 42");
+  await expect(page.getByRole("link", { name: "Open src/app.ts on GitHub" })).toHaveAttribute("href", /\/blob\/HEAD\/src\/app\.ts$/);
 });

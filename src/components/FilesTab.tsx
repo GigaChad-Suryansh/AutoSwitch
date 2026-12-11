@@ -1,14 +1,16 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { addFile, checkNewFile, removeArchived, removeFile, updateFileStore, useFileStore } from "@/lib/files";
+import { readFiles, repoTree, useGitHub } from "@/lib/github-client";
 import { download, roadmapMarkdown } from "@/lib/handoff";
+import { groupPaths } from "@/lib/repo-files";
 import { uid } from "@/lib/store";
 import type { Project } from "@/lib/types";
 import { copy } from "./CopyOpen";
 import { toast } from "./Toaster";
 
-type FolderId = "docs" | "mine" | "archive";
+type FolderId = "docs" | "mine" | "archive" | "repo";
 
 const kb = (n: number) => (n < 1000 ? `${n} B` : `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)} KB`);
 const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -21,6 +23,23 @@ export function FilesTab({ project }: { project: Project }) {
   const store = useFileStore(project.id);
   const [open, setOpen] = useState<FolderId>("docs");
   const input = useRef<HTMLInputElement>(null);
+
+  // The repo's files, read from GitHub (only when the project is linked and you're signed in).
+  const { user } = useGitHub();
+  const repo = project.github && user ? project.github.repo : undefined;
+  const [tree, setTree] = useState<{ paths: string[]; truncated: boolean } | "loading" | { error: string }>("loading");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!repo) return;
+    let live = true;
+    repoTree(repo)
+      .then((t) => live && setTree(t))
+      .catch((e: Error) => live && setTree({ error: e.message }));
+    return () => {
+      live = false;
+    };
+  }, [repo, attempt]);
+  const repoCount = typeof tree === "object" && "paths" in tree ? tree.paths.length : 0;
 
   const docs = [
     ...(project.handoff.trim() ? [{ id: "handoff", name: "HANDOFF.md", content: project.handoff, meta: "Where it stands, for the next AI" }] : []),
@@ -56,11 +75,11 @@ export function FilesTab({ project }: { project: Project }) {
       <h2 id="files" className="font-display text-2xl font-semibold">
         Files
       </h2>
-      <p className="mt-1 text-sm text-muted">Yours alone: they stay in this browser and aren&apos;t sent to GitHub, so no AI reads them from here.</p>
+      <p className="mt-1 text-sm text-muted">My Files and Archives are yours alone: they stay in this browser and aren&apos;t sent to GitHub, so no AI reads them from here. GitHub repo shows what is in your repo.</p>
 
       <input ref={input} type="file" multiple aria-label="Choose files to add" className="sr-only" tabIndex={-1} onChange={(e) => e.target.files && add(e.target.files).then(() => (e.target.value = ""))} />
 
-      <ul className="mt-5 grid gap-6 sm:grid-cols-3" aria-label="Folders">
+      <ul className={`mt-5 grid gap-6 sm:grid-cols-2 ${repo ? "lg:grid-cols-4" : "lg:grid-cols-3"}`} aria-label="Folders">
         <li>
           <Folder title="Project docs" count={docs.length} active={open === "docs"} onOpen={() => setOpen("docs")} glyph="→" tint="var(--baton)" />
         </li>
@@ -78,6 +97,19 @@ export function FilesTab({ project }: { project: Project }) {
         <li>
           <Folder title="Archives" count={store.archive.length} active={open === "archive"} onOpen={() => setOpen("archive")} glyph="···" tint="var(--add)" />
         </li>
+        {repo && (
+          <li>
+            <Folder
+              title="GitHub repo"
+              count={repoCount}
+              sub={tree === "loading" ? "loading…" : "error" in (tree as object) ? "couldn't load" : undefined}
+              active={open === "repo"}
+              onOpen={() => setOpen("repo")}
+              glyph="↗"
+              tint="var(--muted)"
+            />
+          </li>
+        )}
       </ul>
 
       <div className="card mt-6">
@@ -109,6 +141,16 @@ export function FilesTab({ project }: { project: Project }) {
             ))}
           </FolderList>
         )}
+        {open === "repo" && repo && (
+          <RepoFiles
+            repo={repo}
+            tree={tree}
+            retry={() => {
+              setTree("loading");
+              setAttempt((a) => a + 1);
+            }}
+          />
+        )}
         {open === "archive" && (
           <FolderList title="Archives" empty="Earlier versions of the handoff and roadmap are kept here each time they change.">
             {[...store.archive].reverse().map((a) => (
@@ -137,6 +179,7 @@ function Folder({
   glyph,
   action,
   onDropFiles,
+  sub,
 }: {
   title: string;
   count: number;
@@ -146,6 +189,8 @@ function Folder({
   glyph?: string;
   action?: { label: string; glyph: string; run: () => void };
   onDropFiles?: (files: File[]) => void;
+  /** Replaces "N items", e.g. while loading */
+  sub?: string;
 }) {
   const [over, setOver] = useState(false);
   return (
@@ -192,7 +237,7 @@ function Folder({
         <div className="absolute bottom-4 left-5 right-20">
           <p className="font-display text-xl font-semibold leading-tight">{title}</p>
           <p className="font-mono text-xs text-muted">
-            {count} item{count === 1 ? "" : "s"}
+            {sub ?? `${count} item${count === 1 ? "" : "s"}`}
           </p>
         </div>
         {action ? (
@@ -210,7 +255,7 @@ function Folder({
           </span>
         )}
       </div>
-      <button type="button" onClick={onOpen} aria-pressed={active} aria-label={`${title}, ${count} item${count === 1 ? "" : "s"}`} className="absolute inset-0 z-[5] rounded-2xl" />
+      <button type="button" onClick={onOpen} aria-pressed={active} aria-label={`${title}, ${sub ?? `${count} item${count === 1 ? "" : "s"}`}`} className="absolute inset-0 z-[5] rounded-2xl" />
     </div>
   );
 }
@@ -261,6 +306,135 @@ function FileRow({ name, meta, content, downloadAs, onDelete }: { name: string; 
         </div>
       </div>
       {open && <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-paper p-3 text-xs leading-relaxed">{content}</pre>}
+    </li>
+  );
+}
+
+/** The repo's files from GitHub, grouped by folder, read on demand. */
+function RepoFiles({ repo, tree, retry }: { repo: string; tree: "loading" | { paths: string[]; truncated: boolean } | { error: string }; retry: () => void }) {
+  const [filter, setFilter] = useState("");
+  const head = (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <h3 className="font-display text-xl font-semibold">GitHub repo</h3>
+      <a href={`https://github.com/${repo}`} target="_blank" rel="noreferrer" className="text-sm font-semibold text-baton hover:underline">
+        Open {repo} on GitHub
+      </a>
+    </div>
+  );
+  if (tree === "loading") return <>{head}<p className="mt-2 text-sm text-muted">Loading the file list…</p></>;
+  if ("error" in tree)
+    return (
+      <>
+        {head}
+        <p className="mt-2 text-sm text-danger">Couldn&apos;t load the repo&apos;s files: {tree.error}</p>
+        <button type="button" onClick={retry} className="mt-2 text-sm font-semibold text-baton hover:underline">
+          Try again
+        </button>
+      </>
+    );
+  const groups = groupPaths(tree.paths, filter);
+  return (
+    <>
+      {head}
+      <p className="mt-1 text-sm text-muted">Read from GitHub when you open them. Changes made there show up here.</p>
+      <input
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+        placeholder="Filter files"
+        aria-label="Filter repo files"
+        className="mt-3 w-full max-w-sm rounded-xl border border-line bg-surface px-3 py-2 text-sm focus:border-baton focus:outline-none"
+      />
+      {groups.length === 0 ? (
+        <p className="mt-3 text-sm text-muted">{tree.paths.length ? "No file matches that." : "The repo has no files yet."}</p>
+      ) : (
+        <div className="mt-3 space-y-2">
+          {groups.map((g) => (
+            <details key={`${g.dir}|${filter}`} open={g.dir === "" || !!filter.trim() || groups.length === 1} className="rounded-xl border border-line bg-surface">
+              <summary className="px-4 py-2.5 text-sm font-semibold">
+                {g.dir === "" ? "Top level" : `${g.dir}/`} <span className="font-normal text-muted">{g.files.length}</span>
+              </summary>
+              <ul className="divide-y divide-line border-t border-line px-4">
+                {g.files.map((f) => (
+                  <RepoFileRow key={f.path} repo={repo} path={f.path} name={f.name} />
+                ))}
+              </ul>
+            </details>
+          ))}
+        </div>
+      )}
+      {tree.truncated && <p className="mt-3 text-sm text-muted">Only the first files are listed. Open the repo on GitHub for the rest.</p>}
+    </>
+  );
+}
+
+function RepoFileRow({ repo, path, name }: { repo: string; path: string; name: string }) {
+  const [state, setState] = useState<{ content: string } | { note: string } | "loading">();
+  const [open, setOpen] = useState(false);
+
+  async function load() {
+    if (state && state !== "loading") return state;
+    setState("loading");
+    let next: { content: string } | { note: string };
+    try {
+      const f = (await readFiles(repo, [path])).files[path];
+      next = !f ? { note: "This file is no longer on GitHub." } : f.tooLarge ? { note: "Too large to show here. Open it on GitHub." } : f.content.includes("\u0000") ? { note: "Not a text file. Open it on GitHub." } : { content: f.content };
+    } catch (e) {
+      next = { note: `Couldn't read it: ${(e as Error).message}` };
+    }
+    setState(next);
+    return next;
+  }
+  const text = state && state !== "loading" && "content" in state ? state.content : undefined;
+
+  return (
+    <li className="py-2.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p className="min-w-0 break-all text-sm font-semibold">{name}</p>
+        <div className="flex gap-4 text-sm font-semibold">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={`${open ? "Hide" : "View"} ${path}`}
+            onClick={async () => {
+              if (!open) await load();
+              setOpen(!open);
+            }}
+            className="text-baton hover:underline"
+          >
+            {open ? "Hide" : "View"}
+          </button>
+          <button
+            type="button"
+            aria-label={`Copy ${path}`}
+            onClick={async () => {
+              const r = await load();
+              if ("content" in r) copy(r.content);
+              else toast(r.note);
+            }}
+            className="text-muted hover:text-ink"
+          >
+            Copy
+          </button>
+          <button
+            type="button"
+            aria-label={`Download ${path}`}
+            onClick={async () => {
+              const r = await load();
+              if ("content" in r) download(name, r.content, "text/plain");
+              else toast(r.note);
+            }}
+            className="text-muted hover:text-ink"
+          >
+            Download
+          </button>
+          <a href={`https://github.com/${repo}/blob/HEAD/${path.split("/").map(encodeURIComponent).join("/")}`} target="_blank" rel="noreferrer" aria-label={`Open ${path} on GitHub`} className="text-muted hover:text-ink">
+            GitHub
+          </a>
+        </div>
+      </div>
+      {open && state === "loading" && <p className="mt-2 text-sm text-muted">Loading…</p>}
+      {open && state && state !== "loading" && "note" in state && <p className="mt-2 text-sm text-muted">{state.note}</p>}
+      {open && text !== undefined && <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-paper p-3 text-xs leading-relaxed">{text}</pre>}
     </li>
   );
 }
