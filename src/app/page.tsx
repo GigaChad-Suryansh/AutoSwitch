@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useRef } from "react";
 import { getAgent } from "@/lib/agents";
 import { importProjects, useHydrated, useProjects } from "@/lib/store";
-import { parseBackup } from "@/lib/backup";
-import { download } from "@/lib/handoff";
+import { describeBackup, needsBackup, parseBackupFull } from "@/lib/backup";
+import { downloadBackup } from "@/lib/backup-client";
+import { importFileStores, snapshotFileStores } from "@/lib/files";
+import { useLastBackup } from "@/lib/storage-health";
 import { NewProjectLink } from "@/components/NewProjectLink";
 import { OpenFromGitHub } from "@/components/OpenFromGitHub";
 import { toast } from "@/components/Toaster";
@@ -23,12 +25,15 @@ export default function Home() {
   const projects = useProjects();
   const hydrated = useHydrated();
   const fileRef = useRef<HTMLInputElement>(null);
+  const lastBackup = useLastBackup();
+  const remind = hydrated && needsBackup(projects, snapshotFileStores(), lastBackup, Date.now());
 
   async function onImport(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     if (!f) return;
     try {
-      let list = parseBackup(await f.text());
+      const backup = parseBackupFull(await f.text());
+      let list = backup.projects;
       const replaced = list.filter((p) => projects.some((x) => x.id === p.id)).map((p) => p.name);
       if (replaced.length && !confirm(`This replaces what's in this browser for: ${replaced.join(", ")}. Continue?`)) {
         e.target.value = "";
@@ -39,7 +44,13 @@ export default function Home() {
         list = list.map((p) => ({ ...p, github: undefined }));
       }
       importProjects(list);
-      toast(`Imported ${list.length} project${list.length === 1 ? "" : "s"}`);
+      // Files and archives come back with their projects. If the browser has no room for them, say so rather than pretend.
+      const filesBack = importFileStores(backup.files);
+      const note = [
+        filesBack ? "" : " The files and archives didn't fit in this browser's storage.",
+        backup.skipped ? ` ${backup.skipped} damaged or oversized item${backup.skipped === 1 ? " was" : "s were"} skipped.` : "",
+      ].join("");
+      toast(`Restored ${describeBackup({ ...backup, projects: list })}.${note}`);
     } catch (err) {
       toast((err as Error).message);
     }
@@ -97,16 +108,22 @@ export default function Home() {
           <button type="button" onClick={() => fileRef.current?.click()} className="hover:text-ink">
             Import backup
           </button>
-          <button
-            type="button"
-            onClick={() => download("autoswitch-backup.json", JSON.stringify(projects, null, 2), "application/json")}
-            className="hover:text-ink"
-          >
+          <button type="button" onClick={() => downloadBackup()} className="hover:text-ink">
             Download backup
           </button>
           <input ref={fileRef} type="file" accept="application/json" hidden onChange={onImport} />
         </div>
       </div>
+
+      {remind && (
+        <p role="note" className="mt-4 rounded-2xl bg-lane-soft p-4 text-sm">
+          <span className="font-semibold">{lastBackup ? "You've changed things since your last backup." : "You haven't downloaded a backup yet."}</span> Projects without a GitHub repo,
+          and your files and archives, exist only in this browser, and clearing its data would delete them.{" "}
+          <button type="button" onClick={() => downloadBackup()} className="font-semibold text-baton underline">
+            Download a backup
+          </button>
+        </p>
+      )}
 
       <OpenFromGitHub />
 
