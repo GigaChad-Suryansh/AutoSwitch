@@ -58,6 +58,11 @@ createServer((req, res) => {
       const log = (r) => r.commits.map((c) => ({ message: commits[c].message, files: commits[c].changed }));
       return send(Object.fromEntries(Object.entries(repos).map(([name, r]) => [name, { files: r.files, log: log(r) }])));
     }
+    if (path === "/_ci") {
+      // { repo, runs: [{ name, status, conclusion }] } sets what GitHub reports for the default branch's newest commit.
+      repos[body.repo].ci = body.runs;
+      return send({});
+    }
     if (path === "/_edit") {
       const r = repos[body.repo];
       // `delete: true` removes the file instead of setting its content.
@@ -150,6 +155,8 @@ createServer((req, res) => {
       const since = url.searchParams.get("since");
       return send(repo.commits.filter((c) => !since || commits[c].date >= since).map(info));
     }
+    if (/^\/commits\/\w+\/check-runs$/.test(rest)) return send({ total_count: (repo.ci ?? []).length, check_runs: repo.ci ?? [] });
+    if (/^\/commits\/\w+\/status$/.test(rest)) return send({ state: "pending", total_count: 0, statuses: [] });
     if ((x = rest.match(/^\/commits\/(\w+)/))) return send({ files: commits[x[1]].changed.map((filename) => ({ filename })), parents: commits[x[1]].parent ? [{ sha: commits[x[1]].parent }] : [] });
     return missing();
   });
