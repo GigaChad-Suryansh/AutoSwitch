@@ -1,9 +1,20 @@
 import { NextRequest } from "next/server";
+import { summarizeChecks, type CheckRuns, type Checks, type CombinedStatus } from "@/lib/ci";
 import { findDirectPushes } from "@/lib/direct-pushes";
 import { checkRepo, gh, GitHubError, withToken } from "@/lib/github-server";
 
 type GhCommit = { sha: string; html_url: string; commit: { message: string; author: { date: string } } };
 type GhCommitDetail = { files?: { filename: string; status: string }[]; parents?: { sha: string }[] };
+
+/** Test results for one commit. If GitHub won't say (no permission, API trouble), that is "unknown", not a failure of the request. */
+async function readChecks(token: string, repo: string, sha: string): Promise<Checks> {
+  const soft = <T,>(p: Promise<T>) => p.catch((e) => (e instanceof GitHubError && e.status !== 401 ? null : Promise.reject(e)));
+  const [runs, status] = await Promise.all([
+    soft(gh<CheckRuns>(token, `/repos/${repo}/commits/${sha}/check-runs?per_page=50`)),
+    soft(gh<CombinedStatus>(token, `/repos/${repo}/commits/${sha}/status`)),
+  ]);
+  return summarizeChecks(runs, status, sha);
+}
 
 const SKIP = /(^|\/)(node_modules|\.git|\.autoswitch|\.next|dist|build|out|coverage|\.venv|__pycache__)(\/|$)/;
 
@@ -75,8 +86,12 @@ export async function GET(req: NextRequest) {
       if (!(e instanceof GitHubError && (e.status === 404 || e.status === 409))) throw e;
     }
 
+    // The default branch's newest commit, whoever made it, and what GitHub says about its tests.
+    const checks: Checks = list[0] ? await readChecks(token, repo, list[0].sha) : { state: "none", failing: [], total: 0 };
+
     return {
       commits,
+      checks,
       totalCommits: list.length,
       handoffUpdated: commits.some((c) => c.files.includes("HANDOFF.md")),
       directPushes,

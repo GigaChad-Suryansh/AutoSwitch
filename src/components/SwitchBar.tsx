@@ -16,6 +16,7 @@ import { AgentSetup } from "./AgentSetup";
 import { ChatLink } from "./ChatLink";
 import { CommitReply } from "./CommitReply";
 import { DirectPushWarning } from "./DirectPushWarning";
+import { WorkStatus } from "./WorkStatus";
 import { ProjectBrain } from "./ProjectBrain";
 import { ReviewBranch, usePendingWork } from "./ReviewBranch";
 import { SessionControls } from "./SessionControls";
@@ -100,7 +101,7 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
   const current = live ? getAgent(live.agentId) : undefined;
   const choices = AGENTS.filter((a) => a.id !== current?.id);
   // Only judge the handoff once GitHub has been checked, and after some work has happened.
-  const handoffIssues = linked && activity && (project.handoff || activity.totalCommits) ? checkHandoff(project.handoff, activity.commits, activity.tree) : [];
+  const handoffIssues = linked && activity && (project.handoff || activity.totalCommits) ? checkHandoff(project.handoff, activity.commits, activity.tree, activity.checks) : [];
   // The AI picked while the current one's work wasn't on GitHub yet.
   const [heldId, setHeldId] = useState<string>();
   const pending = usePendingWork(linked ? project.github!.repo : undefined);
@@ -225,6 +226,10 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
         </div>
 
         <ProjectBrain brain={brain} />
+
+        {linked && activity?.checks && (activity.totalCommits > 0 || activity.checks.state !== "none") && (
+          <WorkStatus landed={activity.totalCommits} checks={activity.checks} />
+        )}
 
         {handoffIssues.length > 0 && (
           <div className="mt-4 rounded-2xl bg-lane-soft p-4 text-sm" aria-label="Handoff check" role="group">

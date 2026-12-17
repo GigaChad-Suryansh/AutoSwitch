@@ -97,3 +97,7 @@ export async function tickStep(page: Page, text: string) {
   await page.getByRole("checkbox", { name: text }).check();
   await openTab(page, "Tree");
 }
+
+/** What the fake GitHub reports as test results for the default branch's newest commit. */
+export const setChecks = (name: string, runs: { name: string; status: string; conclusion: string | null }[]) =>
+  fetch(`${FAKE}/_ci`, { method: "POST", body: JSON.stringify({ repo: `tester/${name}`, runs }) });

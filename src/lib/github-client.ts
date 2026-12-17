@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import type { Checks } from "./ci";
 import { signInRedirect } from "./security";
 
 // Browser-side GitHub access. Talks only to our own /api routes;
@@ -132,6 +133,8 @@ export function slugify(name: string) {
 }
 
 export type Activity = {
+  /** Test results for the newest commit on the default branch. A commit landing is not proof the code works. */
+  checks: Checks;
   commits: { sha: string; url: string; message: string; date: string; files: string[] }[];
   totalCommits: number;
   handoffUpdated: boolean;
