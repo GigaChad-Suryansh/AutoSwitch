@@ -97,3 +97,7 @@ export async function tickStep(page: Page, text: string) {
   await page.getByRole("checkbox", { name: text }).check();
   await openTab(page, "Tree");
 }
+
+/** Makes the fake GitHub misbehave for the next N updates: see `/_fault` in fake-github.mjs. */
+export const injectFault = (name: string, faults: { refInterleave?: number; interleavePath?: string; ref500?: number; blob500?: number }) =>
+  fetch(`${FAKE}/_fault`, { method: "POST", body: JSON.stringify({ repo: `tester/${name}`, faults }) });

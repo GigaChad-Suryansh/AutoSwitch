@@ -58,6 +58,14 @@ createServer((req, res) => {
       const log = (r) => r.commits.map((c) => ({ message: commits[c].message, files: commits[c].changed }));
       return send(Object.fromEntries(Object.entries(repos).map(([name, r]) => [name, { files: r.files, log: log(r) }])));
     }
+    if (path === "/_fault") {
+      // { repo, faults: { refInterleave, ref500, blob500 } }: the next N updates of that kind misbehave.
+      //  refInterleave: another writer's commit lands first, so this branch update is refused as not a fast forward
+      //  interleavePath: which file that other writer changes
+      //  ref500 / blob500: GitHub answers with a server error
+      repos[body.repo].faults = { ...body.faults };
+      return send({});
+    }
     if (path === "/_edit") {
       const r = repos[body.repo];
       // `delete: true` removes the file instead of setting its content.
@@ -128,7 +136,12 @@ createServer((req, res) => {
       repo.merged = [...(repo.merged ?? []), ...list];
       return send({}, 201);
     }
+    const faults = (repo.faults ??= {});
     if (rest === "/git/blobs") {
+      if (faults.blob500 > 0) {
+        faults.blob500--;
+        return send({ message: "Server Error" }, 500);
+      }
       blobs[sha(body.content)] = body.content;
       return send({ sha: sha(body.content) });
     }
@@ -142,6 +155,17 @@ createServer((req, res) => {
     if (rest === "/git/commits") return send({ sha: makeCommit(trees[body.tree], body.message, body.parents[0], repo.files), html_url: "" });
     if ((x = rest.match(/^\/git\/commits\/(\w+)/))) return send({ tree: { sha: commits[x[1]].tree } });
     if (rest.startsWith("/git/refs/")) {
+      if (faults.refInterleave > 0) {
+        faults.refInterleave--;
+        // The other writer touches `interleavePath` if given (to clash with a reviewed file), else a file of its own.
+        const path = faults.interleavePath ?? `other-writer-${repo.commits.length}.md`;
+        add(repo, { ...repo.files, [path]: "from another writer\n" }, "another writer");
+        return send({ message: "Update is not a fast forward" }, 422);
+      }
+      if (faults.ref500 > 0) {
+        faults.ref500--;
+        return send({ message: "Server Error" }, 500);
+      }
       if (commits[body.sha].parent !== repo.head) return send({ message: "Update is not a fast forward" }, 422);
       move(repo, body.sha);
       return send({});
