@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import "@fontsource-variable/inter";
 import "./globals.css";
+import { StorageBanner } from "@/components/StorageBanner";
 import { Toaster } from "@/components/Toaster";
 import { Logo } from "@/components/Logo";
 import { GitHubButton } from "@/components/GitHubConnect";
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             </div>
           </div>
         </header>
+        <StorageBanner />
         <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">{children}</main>
         <footer className="mx-auto max-w-5xl px-4 pb-8 text-sm text-muted sm:px-6">
           <Link href="/privacy" className="font-medium hover:text-ink">

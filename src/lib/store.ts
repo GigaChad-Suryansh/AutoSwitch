@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { reportStorageFailure, reportStorageOk, requestPersistence } from "./storage-health";
 import type { LogEntry, Project } from "./types";
 
 // Phase 1 keeps everything in the browser (localStorage).
@@ -26,11 +27,16 @@ function write(next: Project[]) {
   cache = next;
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
+    reportStorageOk();
   } catch {
-    // Storage full or blocked — data stays in memory for this tab.
+    // Storage full or blocked: the data stays in memory for this tab, and the banner says to download a backup.
+    reportStorageFailure();
   }
   listeners.forEach((l) => l());
 }
+
+/** What's saved now, for making a backup. */
+export const snapshotProjects = (): Project[] => read();
 
 function subscribe(cb: () => void) {
   listeners.add(cb);
@@ -73,6 +79,7 @@ export function logEntry(text: string, kind: LogEntry["kind"]): LogEntry {
 
 export function addProject(p: Project) {
   write([p, ...read()]);
+  requestPersistence();
 }
 
 export function updateProject(id: string, fn: (p: Project) => Project) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { reportStorageFailure, reportStorageOk } from "./storage-health";
 
 /**
  * The Files tab keeps, for each project and for you only:
@@ -125,6 +126,29 @@ export function updateFileStore(projectId: string, fn: (s: FileStore) => FileSto
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
   } catch {
+    reportStorageFailure();
+    return false;
+  }
+  reportStorageOk();
+  cache = next;
+  listeners.forEach((l) => l());
+  return true;
+}
+
+/** Everything in My Files and Archives, for making a backup. */
+export const snapshotFileStores = (): Record<string, FileStore> => read();
+
+/**
+ * Puts restored files and archives back, replacing what's there for the same projects and keeping the rest.
+ * All or nothing: returns false (and changes nothing) if the browser has no room.
+ */
+export function importFileStores(stores: Record<string, FileStore>): boolean {
+  if (!Object.keys(stores).length) return true;
+  const next = { ...read(), ...stores };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next));
+  } catch {
+    reportStorageFailure();
     return false;
   }
   cache = next;
