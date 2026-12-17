@@ -44,6 +44,7 @@ export async function GET(req: NextRequest) {
     );
     const commits = details.map(({ c, files }) => ({
       sha: c.sha.slice(0, 7),
+      fullSha: c.sha,
       url: c.html_url,
       message: c.commit.message.split("\n")[0].slice(0, 200),
       date: c.commit.author.date,
