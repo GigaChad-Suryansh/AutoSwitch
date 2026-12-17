@@ -140,8 +140,19 @@ createServer((req, res) => {
     }
     if (rest.startsWith("/git/trees/")) return send({ tree: Object.keys(repo.files).map((p) => ({ path: p, type: "blob" })), truncated: false });
     if (rest === "/git/commits") return send({ sha: makeCommit(trees[body.tree], body.message, body.parents[0], repo.files), html_url: "" });
-    if ((x = rest.match(/^\/git\/commits\/(\w+)/))) return send({ tree: { sha: commits[x[1]].tree } });
-    if (rest.startsWith("/git/refs/")) {
+    if ((x = rest.match(/^\/git\/commits\/(\w+)/))) {
+      const c = commits[x[1]];
+      return send({ sha: x[1], message: c.message, tree: { sha: c.tree }, parents: c.parent ? [{ sha: c.parent }] : [] });
+    }
+    if (rest === "/git/refs" && req.method === "POST") {
+      repo.branches[body.ref.replace("refs/heads/", "")] = body.sha;
+      return send({}, 201);
+    }
+    if ((x = rest.match(/^\/git\/refs\/heads\/(.+)$/))) {
+      if (x[1] !== "main") {
+        repo.branches[x[1]] = body.sha;
+        return send({});
+      }
       if (commits[body.sha].parent !== repo.head) return send({ message: "Update is not a fast forward" }, 422);
       move(repo, body.sha);
       return send({});

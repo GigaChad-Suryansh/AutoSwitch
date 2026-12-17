@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addStep, createProject, device, editRepo, uniqueName } from "./helpers";
+import { addStep, createProject, device, editRepo, repo, uniqueName } from "./helpers";
 
 const warning = (page: Page) => page.getByRole("alert", { name: "Pushed to the default branch" });
 
@@ -55,4 +55,28 @@ test("work that arrives on the review branch is not reported as a direct push", 
   await page.reload();
   await expect(page.getByText("AI work is waiting for your review below.")).toBeVisible();
   await expect(warning(page)).toHaveCount(0);
+});
+
+test("moves a direct push to the review branch so it can be reviewed", async ({ browser }) => {
+  const name = uniqueName("recover");
+  const page = await device(browser);
+  await createProject(page, name);
+
+  await editRepo(name, "src/login.ts", "export {};\n", "Add login page");
+  await page.reload();
+  await expect(warning(page)).toBeVisible();
+
+  await warning(page).getByRole("button", { name: /Move to .*autoswitch.* for review/ }).click();
+  await expect(page.getByText(/Moved 1 commit to "autoswitch"/)).toBeVisible();
+
+  // The default branch has the code as it was; nothing was deleted.
+  const after = await repo(name);
+  expect(after?.files["src/login.ts"]).toBeUndefined();
+  expect(after?.log[0].message).toContain("Move 1 unreviewed commit");
+
+  // The work now waits for review, and the warning doesn't come back, even after a reload.
+  await page.reload();
+  await expect(warning(page)).toHaveCount(0);
+  await expect(page.getByText("AI work is waiting for your review below.")).toBeVisible();
+  await expect(page.getByText("src/login.ts")).toBeVisible();
 });

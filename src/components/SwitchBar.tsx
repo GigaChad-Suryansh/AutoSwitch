@@ -239,7 +239,7 @@ export function SwitchBar({ project, onAdvanced }: { project: Project; onAdvance
         )}
 
         {linked && !project.github?.directPush && !!activity?.directPushes?.length && (
-          <DirectPushWarning repo={project.github!.repo} commits={activity.directPushes} />
+          <DirectPushWarning repo={project.github!.repo} commits={activity.directPushes} onMoved={() => refresh(true)} />
         )}
 
         {top && (

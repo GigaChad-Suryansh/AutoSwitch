@@ -132,11 +132,11 @@ export function slugify(name: string) {
 }
 
 export type Activity = {
-  commits: { sha: string; url: string; message: string; date: string; files: string[] }[];
+  commits: { sha: string; fullSha: string; url: string; message: string; date: string; files: string[] }[];
   totalCommits: number;
   handoffUpdated: boolean;
   /** Commits on the default branch that autoswitch didn't make and that didn't arrive through a merge. */
-  directPushes: { sha: string; url: string; message: string; date: string; files: string[] }[];
+  directPushes: { sha: string; fullSha: string; url: string; message: string; date: string; files: string[] }[];
   tree: { paths: string[]; truncated: boolean };
   checkedAt: number;
 };
@@ -157,6 +157,10 @@ export type Pending =
     };
 
 export const pendingWork = (repo: string) => api<Pending>(`/api/github/review?repo=${encodeURIComponent(repo)}`);
+
+/** Takes commits that skipped review off the default branch and puts them on the review branch. */
+export const moveToReviewBranch = (repo: string, shas: string[]) =>
+  api<{ moved: number; branch: string; undoUrl: string }>("/api/github/recover", { method: "POST", body: JSON.stringify({ repo, shas }) });
 
 export const mergeWork = (repo: string, head: string) =>
   api<{ ok: true }>("/api/github/review", { method: "POST", body: JSON.stringify({ repo, head }) });
