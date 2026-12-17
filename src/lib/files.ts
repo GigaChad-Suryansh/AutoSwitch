@@ -81,15 +81,25 @@ export function trackHistory(store: FileStore, now: { handoff: string; roadmap: 
 const KEY = "autoswitch.files.v1";
 const listeners = new Set<() => void>();
 let cache: Record<string, FileStore> | null = null;
+/** What localStorage held when this tab last read or wrote it; a difference means another tab saved (see store.ts). */
+let lastRaw: string | null | undefined;
 
 function read(): Record<string, FileStore> {
   if (cache) return cache;
   try {
-    cache = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, FileStore>;
+    lastRaw = localStorage.getItem(KEY);
+    cache = JSON.parse(lastRaw ?? "{}") as Record<string, FileStore>;
   } catch {
     cache = {};
   }
   return cache;
+}
+
+function fresh(): Record<string, FileStore> {
+  try {
+    if (localStorage.getItem(KEY) !== lastRaw) cache = null;
+  } catch {}
+  return read();
 }
 
 function subscribe(cb: () => void) {
@@ -117,13 +127,15 @@ export function useFileStore(projectId: string): FileStore {
 
 /** Returns false when the browser has no room left, and then nothing changes. */
 export function updateFileStore(projectId: string, fn: (s: FileStore) => FileStore): boolean {
-  const all = read();
+  const all = fresh();
   const before = all[projectId] ?? EMPTY_STORE;
   const after = fn(before);
   if (after === before) return true;
   const next = { ...all, [projectId]: after };
   try {
-    localStorage.setItem(KEY, JSON.stringify(next));
+    const raw = JSON.stringify(next);
+    localStorage.setItem(KEY, raw);
+    lastRaw = raw;
   } catch {
     return false;
   }
@@ -134,10 +146,12 @@ export function updateFileStore(projectId: string, fn: (s: FileStore) => FileSto
 
 /** When a project is deleted, its files go too. */
 export function forgetFiles(projectId: string) {
-  const { [projectId]: _gone, ...rest } = read();
+  const { [projectId]: _gone, ...rest } = fresh();
   void _gone;
   try {
-    localStorage.setItem(KEY, JSON.stringify(rest));
+    const raw = JSON.stringify(rest);
+    localStorage.setItem(KEY, raw);
+    lastRaw = raw;
     cache = rest;
     listeners.forEach((l) => l());
   } catch {}

@@ -9,12 +9,15 @@ import type { LogEntry, Project } from "./types";
 const KEY = "autoswitch.projects.v1";
 const listeners = new Set<() => void>();
 let cache: Project[] | null = null;
+/** The text in localStorage the last time this tab read or wrote it. If it differs later, another tab has saved. */
+let lastRaw: string | null | undefined;
 const EMPTY: Project[] = [];
 
 function read(): Project[] {
   if (cache) return cache;
   try {
     const raw = localStorage.getItem(KEY);
+    lastRaw = raw;
     cache = raw ? (JSON.parse(raw) as Project[]) : [];
   } catch {
     cache = [];
@@ -22,10 +25,25 @@ function read(): Project[] {
   return cache;
 }
 
+/**
+ * What's saved right now, for a change that is about to be made. A tab that was asleep or in the background may
+ * have missed another tab's save, and building on its old copy would overwrite the newer data.
+ * If storage still holds what this tab last saw, the copy in memory is current (and may hold changes that
+ * couldn't be saved, which must not be thrown away).
+ */
+function fresh(): Project[] {
+  try {
+    if (localStorage.getItem(KEY) !== lastRaw) cache = null;
+  } catch {}
+  return read();
+}
+
 function write(next: Project[]) {
   cache = next;
   try {
-    localStorage.setItem(KEY, JSON.stringify(next));
+    const raw = JSON.stringify(next);
+    localStorage.setItem(KEY, raw);
+    lastRaw = raw;
   } catch {
     // Storage full or blocked — data stays in memory for this tab.
   }
@@ -72,23 +90,23 @@ export function logEntry(text: string, kind: LogEntry["kind"]): LogEntry {
 }
 
 export function addProject(p: Project) {
-  write([p, ...read()]);
+  write([p, ...fresh()]);
 }
 
 export function updateProject(id: string, fn: (p: Project) => Project) {
-  write(read().map((p) => (p.id === id ? { ...fn(p), updatedAt: Date.now() } : p)));
+  write(fresh().map((p) => (p.id === id ? { ...fn(p), updatedAt: Date.now() } : p)));
 }
 
 export function deleteProject(id: string) {
-  write(read().filter((p) => p.id !== id));
+  write(fresh().filter((p) => p.id !== id));
 }
 
 /** Non-hook read, for code that runs after an await. */
-export const readProject = (id: string) => read().find((p) => p.id === id);
-export const readProjects = () => read();
+export const readProject = (id: string) => fresh().find((p) => p.id === id);
+export const readProjects = () => fresh();
 
 export function importProjects(list: Project[]) {
-  const existing = new Map(read().map((p) => [p.id, p]));
+  const existing = new Map(fresh().map((p) => [p.id, p]));
   list.forEach((p) => existing.set(p.id, p));
   write([...existing.values()].sort((a, b) => b.updatedAt - a.updatedAt));
 }
